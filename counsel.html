@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ko"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>수학도서관 · 상담실 오늘 출결</title>
+<link rel="icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Pretendard","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;background:#EFEBE0;color:#231F20}
+header{background:#0A4844;color:#F3EFE4;padding:12px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header .logo{font-weight:900;color:#DEBC62;font-size:19px}
+header .sub{font-size:13px;color:#A9C2BE}
+header .sp{flex:1}
+header input[type=date]{border:0;border-radius:7px;padding:5px 8px;font:inherit}
+header button,.btn{font:inherit;font-size:13px;border:1px solid #D6CFBD;background:#fff;color:#231F20;border-radius:7px;padding:5px 11px;cursor:pointer}
+.btn.pri{background:#0A4844;color:#fff;border-color:#0A4844}.btn.or{background:#D96325;color:#fff;border-color:#D96325}
+.btn.s{font-size:12px;padding:3px 8px}
+.live{display:flex;align-items:center;gap:6px;font-size:12.5px}
+.dot{width:9px;height:9px;border-radius:50%;background:#bbb}.dot.on{background:#2BA36B;box-shadow:0 0 0 3px rgba(43,163,107,.3)}
+main{padding:16px 18px;max-width:1500px;margin:0 auto}
+.kpi{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:14px}
+.k{background:#fff;border-radius:10px;padding:10px 13px;border:1px solid #E3E0D6}.k small{color:#4A5553;font-size:12px}.k b{display:block;font-size:24px;color:#0A4844}
+.k.o b{color:#D96325}.k.g b{color:#A8843F}.k.x b{color:#888}
+.grid{display:grid;grid-template-columns:1.6fr 1fr;gap:14px;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:1fr}.kpi{grid-template-columns:repeat(3,1fr)}}
+.card{background:#fff;border-radius:12px;border:1px solid #E3E0D6;padding:13px 14px;margin-bottom:14px}
+.card h2{margin:0 0 9px;font-size:16px;color:#0A4844;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.card h2 small{font-size:12px;color:#7d7a72;font-weight:400}
+.flt{display:flex;gap:5px;margin-bottom:9px;flex-wrap:wrap}.flt button{font:inherit;font-size:12px;border:1px solid #D6CFBD;border-radius:12px;padding:2px 11px;background:#fff;cursor:pointer}.flt button.on{background:#0A4844;color:#fff;border-color:#0A4844}
+.slot{margin-bottom:9px;border:1px solid #E6E0D0;border-radius:8px;overflow:hidden}
+.sh{background:#F4F0E4;display:flex;justify-content:space-between;align-items:center;padding:7px 11px;font-size:13px;gap:8px;flex-wrap:wrap}
+.sh b{color:#0A4844;font-size:14px}
+.cf{font-size:11.5px;border-radius:9px;padding:1px 9px;font-weight:700}
+.cf.ok{background:#0A4844;color:#fff}.cf.ing{background:#F3E6C4;color:#7A5C14}.cf.wait{background:#FFF1A8;color:#7A5C14;border:1px solid #E8D27A}
+table{width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed}
+td{padding:6px 11px;border-top:1px solid #F0ECE1}
+td.n{font-weight:700;color:#0A4844;width:130px}td.a{width:90px}td.tm{color:#7d7a72;width:70px;font-size:12px}td.m{color:#4A5553;font-size:12px}
+.p{border-radius:8px;padding:1px 8px;font-size:11.5px;font-weight:700;color:#fff;background:#0A4844;display:inline-block;min-width:42px;text-align:center}
+.p.지각{background:#A8843F}.p.결석{background:#D96325}.p.휴회{background:#7FA8A3}.p.보강{background:#4B7F79}.p.기타{background:#999}.p.u{background:#fff;color:#999;border:1px dashed #bbb}
+tr.hl td{background:#FFF6F0}tr.flash td{animation:fl 2.5s}
+@keyframes fl{from{background:#CFEBDD}to{background:transparent}}
+.more{color:#7d7a72;font-size:12px;cursor:pointer}
+.alert{border-left:4px solid #D96325;background:#FFF6F0;border-radius:0 8px 8px 0;padding:9px 11px;margin-bottom:8px;font-size:13px}
+.alert.l{border-color:#A8843F;background:#FBF6E8}.alert.done{border-color:#7FA8A3;background:#F1F7F6}
+.alert b{color:#0A4844}.alert .sm{font-size:11.5px;color:#4A5553;margin:2px 0 6px}
+.empty{color:#7d7a72;font-size:13px;padding:14px;text-align:center}
+#login{max-width:420px;margin:12vh auto;background:#fff;border-radius:14px;padding:28px;text-align:center;border:1px solid #E3E0D6}
+#login h1{color:#0A4844;font-size:22px;margin:0 0 8px}
+#login p{color:#4A5553;font-size:14px;line-height:1.6}
+.err{color:#B4431A;font-size:13px;margin-top:10px}
+.admin input{font:inherit;font-size:13px;border:1px solid #D6CFBD;border-radius:6px;padding:5px 8px;width:240px}
+.admin li{display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid #F0ECE1;font-size:13px}
+.note{font-size:11.5px;color:#7d7a72}
+</style>
+</head><body>
+<header>
+  <span class="logo">수학도서관</span><span class="sub">상담실 · 오늘 출결</span>
+  <span class="live"><span class="dot" id="dot"></span><span id="liveTxt">연결 전</span></span>
+  <span class="sp"></span>
+  <input type="date" id="date">
+  <span class="sub" id="who"></span>
+  <button id="logout" style="display:none">로그아웃</button>
+</header>
+
+<div id="login" style="display:none">
+  <h1>상담실 오늘 출결</h1>
+  <p>선생님들이 출석부에 적는 출결이<br>이 화면에 바로 나타납니다.<br>원장님이 등록한 Google 계정으로 로그인해 주세요.</p>
+  <button class="btn pri" id="loginBtn" style="font-size:15px;padding:8px 18px">Google로 로그인</button>
+  <div class="err" id="loginErr"></div>
+</div>
+
+<main id="app" style="display:none">
+  <div class="kpi" id="kpi"></div>
+  <div class="grid">
+    <div>
+      <div class="card"><h2>오늘 수업 전체 출결 <small>선생님 출석부 기록이 그대로 표시 · 이 화면에서는 고칠 수 없음</small></h2>
+        <div class="flt" id="flt">
+          <button data-f="all" class="on">전체</button><button data-f="bad">결석·지각만</button><button data-f="wait">확인 전</button>
+        </div>
+        <div id="slots"></div>
+      </div>
+    </div>
+    <div>
+      <div class="card"><h2>상담실이 챙길 출결 <small>결석·지각이 생기면 여기에 올라옴</small></h2><div id="alerts"></div></div>
+      <div class="card admin" id="adminCard" style="display:none"><h2>상담실 계정 관리 <small>원장님만 보임</small></h2>
+        <div style="display:flex;gap:6px;margin-bottom:8px"><input id="cEmail" placeholder="상담실 Google 메일"><input id="cName" placeholder="이름 (예: 상담실 A)" style="width:140px"><button class="btn pri s" id="cAdd">등록</button></div>
+        <ul id="cList" style="list-style:none;margin:0;padding:0"></ul>
+        <div class="note" style="margin-top:6px">등록된 계정은 출결을 <b>보기만</b> 할 수 있고, 학부모 연락 체크만 남길 수 있습니다.</div>
+      </div>
+      <div class="note">휴대폰 알림은 없습니다. 이 화면이 열려 있는 동안 자동으로 바뀝니다.</div>
+    </div>
+  </div>
+</main>
+
+<script src="fb-config.js"></script>
+<script>
+(function(){
+var OWNER="ilmvm66@gmail.com", V="https://www.gstatic.com/firebasejs/10.12.2/";
+var db=null, me="", role="", unsubs=[], data={}, acts={}, filt="all", openMore={}, prevKeys={}, firstLoad=true;
+function $(s){ return document.querySelector(s); }
+function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];}); }
+function p2(n){ return (n<10?"0":"")+n; }
+function today(){ var d=new Date(); return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate()); }
+function hm(iso){ if(!iso) return ""; var d=new Date(iso); return p2(d.getHours())+":"+p2(d.getMinutes()); }
+function ago(iso){ var m=Math.max(0,Math.round((Date.now()-Date.parse(iso||0))/60000)); if(!iso) return ""; if(m<1) return "방금"; if(m<60) return m+"분 전"; return Math.round(m/60)+"시간 전"; }
+function load(u){ return new Promise(function(res,rej){ var s=document.createElement("script"); s.src=u; s.onload=res; s.onerror=rej; document.head.appendChild(s); }); }
+function aid(t,p,n){ return (t+"|"+p+"|"+n).replace(/[\/.#$\[\]]/g,"_"); }
+function isBad(a){ return a==="결석"||a==="지각"; }
+
+$("#date").value=today();
+$("#date").addEventListener("change", listen);
+
+load(V+"firebase-app-compat.js").then(function(){ return load(V+"firebase-auth-compat.js"); }).then(function(){ return load(V+"firebase-firestore-compat.js"); })
+.then(function(){
+  var c=window.DR_FB||{};
+  firebase.initializeApp({apiKey:c.apiKey, authDomain:c.authDomain, projectId:c.projectId, appId:c.appId});
+  db=firebase.firestore();
+  firebase.auth().onAuthStateChanged(function(u){
+    if(!u || u.isAnonymous){ showLogin(""); return; }
+    me=String(u.email||"").toLowerCase();
+    checkRole().then(function(r){
+      if(!r){ showLogin(me+" 계정은 아직 등록되지 않았습니다. 원장님께 등록을 부탁해 주세요."); return; }
+      role=r; $("#login").style.display="none"; $("#app").style.display="block";
+      $("#who").textContent=me+(r==="owner"?" · 원장":r==="counselor"?" · 상담실":" · 선생님");
+      $("#logout").style.display="inline-block";
+      if(r==="owner"){ $("#adminCard").style.display="block"; listenCounselors(); }
+      listen();
+    });
+  });
+}).catch(function(){ showLogin("인터넷 연결을 확인해 주세요."); });
+
+function checkRole(){
+  if(me===OWNER) return Promise.resolve("owner");
+  return db.collection("counselors").doc(me).get().then(function(s){ if(s.exists) return "counselor";
+    return db.collection("teachers").doc(me).get().then(function(t){ return t.exists? "teacher" : ""; }); })
+  .catch(function(){ return ""; });
+}
+function showLogin(msg){ $("#app").style.display="none"; $("#login").style.display="block"; $("#loginErr").textContent=msg||""; $("#logout").style.display="none"; $("#who").textContent=""; }
+$("#loginBtn").onclick=function(){
+  var p=new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({prompt:"select_account"});
+  firebase.auth().signInWithPopup(p).catch(function(e){ $("#loginErr").textContent="로그인하지 못했습니다 ("+(e.code||e.message)+")"; });
+};
+$("#logout").onclick=function(){ unsubs.forEach(function(f){f();}); firebase.auth().signOut(); };
+
+function setLive(on,txt){ $("#dot").className="dot"+(on?" on":""); $("#liveTxt").textContent=txt; }
+function listen(){
+  unsubs.forEach(function(f){ f(); }); unsubs=[]; data={}; acts={}; firstLoad=true; prevKeys={};
+  var d=$("#date").value||today(), base=db.collection("attLive").doc(d);
+  setLive(false,"연결 중…");
+  unsubs.push(base.collection("teachers").onSnapshot(function(qs){
+    data={}; qs.forEach(function(s){ data[s.id]=s.data(); });
+    setLive(true,"실시간 · "+hm(new Date().toISOString())+" 갱신"); render();
+  }, function(e){ setLive(false,"권한 없음 또는 연결 끊김"); console.warn(e); }));
+  unsubs.push(base.collection("actions").onSnapshot(function(qs){
+    acts={}; qs.forEach(function(s){ acts[s.id]=s.data(); }); render();
+  }, function(){}));
+}
+
+function allRows(){
+  var out=[];
+  Object.keys(data).forEach(function(t){
+    var T=data[t]; (T.rows||[]).forEach(function(r){ out.push({t:t, tn:T.name||t.split("@")[0], p:r.p, n:r.n, att:r.att||"", time:r.t||"", m:r.m||"", mk:r.mk, conf:(T.conf||{})[r.p], up:T.updatedAt}); });
+  });
+  return out;
+}
+function render(){
+  var rows=allRows(), c={all:rows.length, ok:0, late:0, abs:0, etc:0, wait:0};
+  rows.forEach(function(r){ if(!r.att) c.wait++; else if(r.att==="출석"||r.att==="보강") c.ok++; else if(r.att==="지각") c.late++; else if(r.att==="결석") c.abs++; else c.etc++; });
+  var need=rows.filter(function(r){ return r.att==="결석" && !(acts[aid(r.t,r.p,r.n)]||{}).called; }).length;
+  $("#kpi").innerHTML=
+    '<div class="k"><small>오늘 수업 학생</small><b>'+c.all+'명</b></div>'
+   +'<div class="k"><small>출석 (보강 포함)</small><b>'+c.ok+'</b></div>'
+   +'<div class="k g"><small>지각</small><b>'+c.late+'</b></div>'
+   +'<div class="k o"><small>결석</small><b>'+c.abs+'</b><small>학부모 연락 전 '+need+'</small></div>'
+   +'<div class="k x"><small>휴회·기타</small><b>'+c.etc+'</b></div>'
+   +'<div class="k x"><small>아직 확인 전</small><b>'+c.wait+'</b></div>';
+
+  /* 교시 → 선생님 묶음 */
+  var groups={}, keys=[];
+  rows.forEach(function(r){ var k=r.p+"|"+r.t; if(!groups[k]){ groups[k]=[]; keys.push(k); } groups[k].push(r); });
+  keys.sort(function(a,b){ var A=a.split("|"),B=b.split("|"); return (+A[0]-+B[0]) || (data[A[1]].name||"").localeCompare(data[B[1]].name||""); });
+  var h="", nowKeys={};
+  keys.forEach(function(k){
+    var g=groups[k], f=g[0], filled=g.filter(function(r){return r.att;}).length;
+    var st= f.conf? '<span class="cf ok">✓ 출결 확인 완료 '+hm(f.conf)+'</span>' : filled? '<span class="cf ing">진행 중 '+filled+'/'+g.length+'</span>' : '<span class="cf wait">확인 전</span>';
+    var list=g.slice().sort(function(a,b){ var o={"결석":0,"지각":1,"":2}; return ((o[a.att]!=null?o[a.att]:3)-(o[b.att]!=null?o[b.att]:3)) || a.n.localeCompare(b.n); });
+    if(filt==="bad") list=list.filter(function(r){return isBad(r.att);});
+    if(filt==="wait") list=list.filter(function(r){return !r.att;});
+    if(!list.length && filt!=="all") return;
+    var lim=openMore[k]? 999 : 8, rest=list.length-lim;
+    h+='<div class="slot"><div class="sh"><b>'+(+f.p+1)+'교시</b><span>'+esc(f.tn)+' 선생님 · '+g.length+'명 · '+ago(f.up)+' 갱신</span>'+st+'</div><table>';
+    list.slice(0,lim).forEach(function(r){
+      var key=aid(r.t,r.p,r.n), sig=key+r.att+r.time; nowKeys[sig]=1;
+      var fl=!firstLoad && !prevKeys[sig]? " flash":"", a=acts[key]||{};
+      h+='<tr class="'+(isBad(r.att)?"hl":"")+fl+'"><td class="n">'+esc(r.n)+(r.mk?' <span class="note">보강</span>':'')+'</td>'
+        +'<td class="a">'+(r.att? '<span class="p '+esc(r.att)+'">'+esc(r.att)+'</span>' : '<span class="p u">확인 전</span>')+'</td>'
+        +'<td class="tm">'+esc(r.time)+'</td><td class="m">'+esc(r.m)+(a.called?' <b style="color:#0A4844">· 학부모 연락함 ('+esc(a.byName||"")+')</b>':'')+'</td></tr>';
+    });
+    if(rest>0) h+='<tr><td colspan="4" class="more" data-more="'+esc(k)+'">… '+rest+'명 더 보기</td></tr>';
+    h+='</table></div>';
+  });
+  rows.forEach(function(r){ nowKeys[aid(r.t,r.p,r.n)+r.att+r.time]=1; });
+  $("#slots").innerHTML=h || '<div class="empty">'+(rows.length? '해당하는 학생이 없습니다.' : '아직 올라온 출결이 없습니다.<br>선생님이 출석부를 열고 기록하면 여기에 나타납니다.')+'</div>';
+  prevKeys=nowKeys; firstLoad=false;
+
+  /* 챙길 목록 */
+  var bad=rows.filter(function(r){ return isBad(r.att); }).sort(function(a,b){
+    var A=acts[aid(a.t,a.p,a.n)]||{}, B=acts[aid(b.t,b.p,b.n)]||{};
+    return ((A.called||A.seen)?1:0)-((B.called||B.seen)?1:0) || (a.att==="결석"?0:1)-(b.att==="결석"?0:1);
+  });
+  $("#alerts").innerHTML= bad.length? bad.map(function(r){
+    var key=aid(r.t,r.p,r.n), a=acts[key]||{}, done=a.called||a.seen;
+    return '<div class="alert'+(done?" done":r.att==="지각"?" l":"")+'"><b>'+esc(r.n)+' · '+esc(r.att)+(r.time?' '+esc(r.time):'')+'</b> <span class="note">'+(+r.p+1)+'교시 · '+esc(r.tn)+' 선생님</span>'
+      +(r.m? '<div class="sm">메모: '+esc(r.m)+'</div>' : '<div class="sm"></div>')
+      +(done? '<div class="sm">✓ '+(a.called?'학부모 연락함':'확인함')+' · '+esc(a.byName||a.by||"")+' · '+hm(a.at)+' <button class="btn s" data-act="undo" data-k="'+esc(key)+'">되돌리기</button></div>'
+            : '<button class="btn s pri" data-act="called" data-k="'+esc(key)+'">학부모 연락함</button> <button class="btn s" data-act="seen" data-k="'+esc(key)+'">확인만</button>')
+      +'</div>';
+  }).join("") : '<div class="empty">결석·지각 학생이 없습니다.</div>';
+}
+document.addEventListener("click", function(e){
+  var m=e.target.closest("[data-more]"); if(m){ openMore[m.getAttribute("data-more")]=true; render(); return; }
+  var f=e.target.closest("#flt button"); if(f){ filt=f.getAttribute("data-f"); document.querySelectorAll("#flt button").forEach(function(b){ b.classList.toggle("on", b===f); }); render(); return; }
+  var b=e.target.closest("[data-act]"); if(!b) return;
+  var k=b.getAttribute("data-k"), act=b.getAttribute("data-act"), ref=db.collection("attLive").doc($("#date").value||today()).collection("actions").doc(k);
+  var p= act==="undo"? ref.delete() : ref.set({called:act==="called", seen:act==="seen", by:me, byName:myName, at:new Date().toISOString()});
+  p.catch(function(err){ alert("저장하지 못했습니다: "+(err.code||err.message)); });
+});
+
+/* 상담실 계정 (원장님) */
+var myName="";
+function listenCounselors(){
+  db.collection("counselors").onSnapshot(function(qs){
+    var h=""; qs.forEach(function(s){ var d=s.data(); h+='<li><span>'+esc(d.name||"")+' · '+esc(s.id)+'</span><button class="btn s" data-del="'+esc(s.id)+'">빼기</button></li>'; });
+    $("#cList").innerHTML=h||'<li class="note">아직 등록된 상담실 계정이 없습니다.</li>';
+  });
+}
+$("#cAdd").onclick=function(){
+  var em=$("#cEmail").value.trim().toLowerCase(), nm=$("#cName").value.trim();
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){ alert("메일 주소를 확인해 주세요"); return; }
+  db.collection("counselors").doc(em).set({name:nm||em.split("@")[0], at:new Date().toISOString()}).then(function(){ $("#cEmail").value=""; $("#cName").value=""; })
+    .catch(function(e){ alert("등록하지 못했습니다: "+(e.code||e.message)+"\nFirestore 규칙을 새 판으로 바꿨는지 확인해 주세요."); });
+};
+document.addEventListener("click", function(e){
+  var d=e.target.closest("[data-del]"); if(!d) return;
+  if(confirm(d.getAttribute("data-del")+" 계정을 상담실에서 뺄까요?")) db.collection("counselors").doc(d.getAttribute("data-del")).delete();
+});
+setInterval(function(){ if($("#app").style.display!=="none") render(); }, 60000);   // "n분 전" 새로
+/* 내 이름 (상담실 등록 이름) */
+setTimeout(function wait(){
+  if(!db || !me){ setTimeout(wait, 500); return; }
+  if(me===OWNER){ myName="원장"; return; }
+  db.collection("counselors").doc(me).get().then(function(s){ myName=s.exists? (s.data().name||"") : me.split("@")[0]; }).catch(function(){});
+}, 500);
+})();
+</script>
+</body></html>
