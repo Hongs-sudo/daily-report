@@ -281,6 +281,12 @@ body{background:#e9edf2}
     column-gap:18px;align-items:start;
   }
   #entries.cols2 > .periodhead{grid-column:1 / -1}
+  .periodhead.sp b{color:#7A5C14}
+  .periodhead .ptime{font-size:12px;font-weight:700;border-radius:8px;padding:2px 9px;background:#16233f;color:#fff;margin-right:8px;white-space:nowrap}
+  .periodhead.sp .ptime{background:#7A5C14}
+  .entry.sp{border-left:5px solid #7A5C14}
+  .chip.spc{background:#7A5C14;color:#fff;border-color:#7A5C14;font-weight:700}
+  .chip.spt{background:#FBF3DC;color:#7A5C14;border-color:#E3D09A;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #entries.cols2 .entry{margin-top:12px}
   /* 머리줄이 한 줄에 들어가도록 조입니다 */
   #entries.cols2 .entry > header{gap:4px 5px;padding:7px 10px}
@@ -1172,7 +1178,7 @@ table.ast tr.det td{background:var(--wash);padding:10px 12px}
         <input type="date" id="dDate">
       </div>
       <div class="fld">
-        <label class="f">수업 구분</label>
+        <label class="f" title="학생을 직접 추가할 때 어느 수업으로 넣을지 고릅니다. 화면에는 그날의 모든 수업이 시간 순서로 보입니다.">추가할 수업</label>
         <div class="seg" id="dType">
           <button data-v="정규" aria-pressed="true">정규</button>
           <button data-v="특강" aria-pressed="false">특강</button>
@@ -1936,6 +1942,7 @@ function splitRange(s){
 function draftFromRecord(r){
   return {
     key:uid(), id:r.id, studentId:r.studentId, studentName:r.studentName,
+    type:(r.type==="특강"? "특강":"정규"), sp:(r.sp? {id:r.sp.id||"", title:r.sp.title||"", no:r.sp.no||0} : null),
     period:r.period||"미지정",
     prevFrom:r.prevFrom||"", prevDate:r.prevDate||"",
     attendance:(r.attendance==null? "출석" : r.attendance), arriveAt:r.arriveAt||"",
@@ -1967,8 +1974,9 @@ function pastLessons(name, date, excludeId){
   }).sort(function(a,b){ return a.date<b.date? 1 : a.date>b.date? -1 : 0; });
 }
 /* 요일마다 수업 내용이 다를 수 있으므로 같은 요일을 먼저 봅니다 */
-function pickSourceLesson(name, date, excludeId){
+function pickSourceLesson(name, date, excludeId, type){
   var list=pastLessons(name, date, excludeId);
+  if(type) list=list.filter(function(r){ return type==="특강"? r.type==="특강" : r.type!=="특강"; });   /* 정규는 정규끼리, 특강은 특강끼리 잇습니다 */
   if(!list.length) return null;
   var dow=parseISO(date).getDay();
   var sameDow=list.filter(function(r){ return parseISO(r.date).getDay()===dow; });
@@ -1987,16 +1995,17 @@ function applySource(d, rec){
                  .map(function(h){ return {book:h.book, range:h.range, rate:null}; })
              : [];
 }
-function newDraft(stu, period){
+function newDraft(stu, period, type){
   var d={
     key:uid(), id:null, studentId:stu.id, studentName:stu.name,
+    type:(type||curType)==="특강"? "특강":"정규", sp:null,
     period:period||curPeriod, prevFrom:"", prevDate:"",
     attendance:"출석", arriveAt:"", prev:[], prevComment:"",
     progress:[newProg()], homework:[newHw()],
     attitude:0, focus:0, test:{name:"",score:"",total:""},
     reporting:"", reportingColor:"", next:"", handNote:"", more:false, saved:false, collapsed:false
   };
-  var src=pickSourceLesson(stu.name, curDate, null);
+  var src=pickSourceLesson(stu.name, curDate, null, d.type);
   applySource(d, src);
   prefillFromAtt(d);
   var p=src;                        // 진도도 같은 수업에서 이어받습니다
@@ -2021,15 +2030,52 @@ function newDraft(stu, period){
 }
 
 function loadDay(){
-  drafts = DB.records.filter(function(r){return r.date===curDate && r.type===curType;})
+  drafts = DB.records.filter(function(r){return r.date===curDate;})      /* 그날의 모든 수업 (정규 · 특강) */
     .map(draftFromRecord);
   try{ wipApply(); }catch(e){ console.warn(e); }
   renderEntries();
   try{ autoClear(); autoOnOpen(); }catch(e){}
 }
+function dTypeOf(d){ return (d && d.type==="특강")? "특강" : "정규"; }
+function hm24(txt, idx){               /* "4:20-7:10" → 시작(0) · 끝(1) 을 분으로. 9시 전 숫자는 오후로 읽습니다 */
+  var m=String(txt||"").match(/(\d{1,2})[:.](\d{2})\s*[-~]\s*(\d{1,2})[:.](\d{2})/); if(!m) return null;
+  var h=+(idx? m[3] : m[1]), mm=+(idx? m[4] : m[2]); if(h<9) h+=12;
+  return h*60+mm;
+}
+/* 수업 묶음의 시작 · 끝 시각(분) — 특강 1교시 11:00~13:00 · 2교시 14:00~16:00, 정규 1교시 16:20~19:10 · 2교시 19:10~22:00 (출석부 왼쪽 칸에 적힌 시간이 있으면 그것을 씁니다) */
+var SLOT_DEF={ "특강":[[660,780],[840,960]], "정규":[[980,1150],[1150,1320]], "정규토":[[600,780],[840,1020]] };
+function slotTimes(type, period, date){
+  var i=PERIODS.indexOf(period), dow=(parseISO(date).getDay()+6)%7;
+  if(i!==0 && i!==1) return null;
+  var W=null, per=null;
+  try{ W=DB.att && DB.att.weeks && DB.att.weeks[attWeekKey(date)]; }catch(e){}
+  if(type==="특강"){
+    per=(W && W.w && W.w.sp && W.w.sp.periods && W.w.sp.periods[i]) || (DB.att && DB.att.meta && DB.att.meta.spPeriods && DB.att.meta.spPeriods[i]) || null;
+  }else{
+    per=(W && W.w && W.w.periods && W.w.periods[i]) || (DB.att && DB.att.meta && DB.att.meta.periods && DB.att.meta.periods[i]) || null;
+  }
+  var txt=per? (dow===5? per.sat : per.wd) : "";
+  var a=hm24(txt,0), b=hm24(txt,1);
+  var def=SLOT_DEF[type==="특강"? "특강" : (dow===5? "정규토":"정규")][i];
+  if(a==null) return def;
+  if(b==null || b<=a) b=a+(def[1]-def[0]);
+  return [a,b];
+}
+function slotStart(d){
+  var t=slotTimes(dTypeOf(d), d.period, curDate);
+  if(t) return t[0];
+  var i=PERIODS.indexOf(d.period);
+  return 1320 + (i<0? 98 : i)*10 + (dTypeOf(d)==="특강"? 0 : 1);          /* 3교시부터 · 미지정은 뒤로 */
+}
+function hmText(m){ var h=Math.floor(m/60), x=m%60; return (h<10?"0":"")+h+":"+(x<10?"0":"")+x; }
+function slotName(d){ return (dTypeOf(d)==="특강"? "특강 " : "")+d.period; }
+function slotKey(d){ return dTypeOf(d)+"|"+d.period; }
 function sortDrafts(){
   drafts.sort(function(a,b){
-    var d=periodRank(a.period)-periodRank(b.period);
+    var d=slotStart(a)-slotStart(b);                     /* 시작 시간이 빠른 수업부터 */
+    if(d) return d;
+    if(dTypeOf(a)!==dTypeOf(b)) return dTypeOf(a)==="특강"? -1 : 1;
+    d=periodRank(a.period)-periodRank(b.period);
     if(d) return d;
     return cmpByName(a.studentName,b.studentName);
   });
@@ -2056,12 +2102,14 @@ function renderEntries(){
   applyCols();
   var host=$("#entries");
   var cnt={};
-  drafts.forEach(function(d){ cnt[d.period]=(cnt[d.period]||0)+1; });
+  drafts.forEach(function(d){ cnt[slotKey(d)]=(cnt[slotKey(d)]||0)+1; });
   var last=null, out="";
   drafts.forEach(function(d){
-    if(d.period!==last){
-      out+='<div class="periodhead"><b>'+esc(d.period)+'</b><span class="chip gray">'+cnt[d.period]+'명</span><span class="ln"></span></div>';
-      last=d.period;
+    if(slotKey(d)!==last){
+      var st=slotTimes(dTypeOf(d), d.period, curDate), isSp=dTypeOf(d)==="특강";
+      out+='<div class="periodhead'+(isSp?" sp":"")+'">'+(st? '<span class="ptime">'+hmText(st[0])+' ~ '+hmText(st[1])+'</span>' : '')
+        +'<b>'+esc(slotName(d))+'</b><span class="chip gray">'+(isSp? "" : "정규 · ")+cnt[slotKey(d)]+'명</span><span class="ln"></span></div>';
+      last=slotKey(d);
     }
     out+=entryHTML(d);
   });
@@ -2073,9 +2121,9 @@ function renderEntries(){
 function updateSticky(){
   var saved=drafts.filter(function(d){return d.saved;}).length;
   var cnt={}, order=[];
-  drafts.forEach(function(d){ if(!cnt[d.period]){cnt[d.period]=0;order.push(d.period);} cnt[d.period]++; });
-  var by=order.map(function(p){ return p.replace("교시","")+"교시 "+cnt[p]+"명"; }).join(" · ");
-  $("#stickyInfo").textContent = fmtShort(curDate)+" "+curType+" · "+(by||"학생 없음")+" · 저장 "+saved+"/"+drafts.length;
+  drafts.forEach(function(d){ var n=slotName(d); if(!cnt[n]){cnt[n]=0;order.push(n);} cnt[n]++; });
+  var by=order.map(function(p){ return p+" "+cnt[p]+"명"; }).join(" · ");
+  $("#stickyInfo").textContent = fmtShort(curDate)+" · "+(by||"학생 없음")+" · 저장 "+saved+"/"+drafts.length;
   $("#btnReportAll").disabled = saved===0;
 }
 
@@ -2327,12 +2375,16 @@ function entryHTML(d){
   var pr=avgPrev(d);
   var stu=studentByName(d.studentName)||{};
   var h='';
-  h+='<div class="entry'+(d.saved?" saved":"")+(d.collapsed?" collapsed":"")+'" data-k="'+d.key+'">';
+  h+='<div class="entry'+(d.saved?" saved":"")+(d.collapsed?" collapsed":"")+(dTypeOf(d)==="특강"?" sp":"")+'" data-k="'+d.key+'">';
 
   /* ── 머리 : 이름 · 교시 · 출결 · 상태 ── */
   h+='<header>';
   h+='<span class="name">'+esc(d.studentName)+'</span>';
   if(stu.grade) h+='<span class="chip gray">'+esc(stu.grade)+'</span>';
+  if(dTypeOf(d)==="특강"){
+    h+='<span class="chip spc">특강</span>';
+    if(d.sp && d.sp.title) h+='<span class="chip spt" title="'+esc(d.sp.title)+(d.sp.no? " · "+d.sp.no+"회차" : "")+' (로드맵 방학특강 계획안)">'+esc(d.sp.title)+'</span>';
+  }
   h+='<select data-field="period" title="교시" class="mini" style="width:auto">'+periodOptions(d.period)+'</select>';
   h+='<div class="seg mini" data-field="attendance">';
   ["출석","지각","보강","결석","휴회"].forEach(function(a){
@@ -2808,7 +2860,8 @@ function markDirty(d){
 function draftToRecord(d){
   return {
     id: d.id || uid(),
-    date: curDate, type: curType, period: d.period||"미지정",
+    date: curDate, type: d.type||curType, period: d.period||"미지정",
+    sp: (d.sp && d.sp.title)? {id:d.sp.id||"", title:d.sp.title, no:d.sp.no||0} : undefined,
     studentId: d.studentId, studentName: d.studentName,
     attendance: d.attendance,
     arriveAt: hasArr(d.attendance)? (d.arriveAt||"") : "",
@@ -3620,7 +3673,7 @@ function fbReady(){
           .then(function(){ return loadScript(V+"firebase-auth-compat.js"); }))
     .then(function(){
       var c=fbCfg();
-      if(!firebase.apps.length){
+      if(!firebase.apps.some(function(a){ return a.name==="[DEFAULT]"; })){
         firebase.initializeApp({apiKey:c.apiKey, authDomain:c.authDomain, projectId:c.projectId, appId:c.appId});
       }
       fbDB = firebase.firestore();
@@ -4366,6 +4419,7 @@ function autoCfg(){
   var c=DB.meta.autoAtt;
   if(c.mode!=="on" && c.mode!=="open" && c.mode!=="off") c.mode="on";
   if(typeof c.regularOnly!=="boolean") c.regularOnly=true;
+  if(typeof c.spAuto!=="boolean") c.spAuto=true;
   if(typeof c.askRemove!=="boolean") c.askRemove=true;
   return c;
 }
@@ -4502,7 +4556,7 @@ function autoPut(name, r, have, added, missing, moved){
   var stu=DB.students.filter(function(s){ return nameKey(s.name)===k; })[0];
   if(!stu){ if(!autoMissSeen[curDate+"|"+k]) missing.push(name); return; }
   if(stu.active===false) return;
-  var nd=newDraft(stu, pname);
+  var nd=newDraft(stu, pname, "정규");
   try{ prefillFromAtt(nd, false, r.p); }catch(e){}    /* 고른 자리의 출결 · 과제율로 맞춥니다 */
   nd.period=pname;
   nd.fromAtt=true; nd.autoSig=autoSig(nd);
@@ -4512,13 +4566,14 @@ function autoPut(name, r, have, added, missing, moved){
 function autoSync(manual){
   var c=autoCfg();
   if(!manual && c.mode==="off") return;
-  if(!manual && c.regularOnly && curType!=="정규"){ autoClear(); return; }
+  var spN=0;
+  if(manual || c.spAuto){ try{ spN=spSync(manual); }catch(e){ console.warn(e); } }      /* 특강 출석부 · 계획안의 학생 */
 
   var roster=attRoster(curDate);
-  if(!roster){ if(manual) toast("이 날짜의 출석부가 없습니다"); return; }
+  if(!roster){ if(manual && !spN) toast("이 날짜의 출석부가 없습니다"); return; }
 
   var have={}, inAtt={}, byName={};
-  drafts.forEach(function(x){ have[nameKey(x.studentName)]=x; });
+  drafts.forEach(function(x){ if(dTypeOf(x)!=="특강") have[nameKey(x.studentName)]=x; });
   roster.forEach(function(r){
     var k=nameKey(r.n); inAtt[k]=1;
     if(!byName[k]) byName[k]={ name:r.n, rows:[] };
@@ -4566,7 +4621,7 @@ function autoSync(manual){
 
   /* 출석부에서 빠졌는데 아직 손대지 않은 카드 */
   autoGone = c.askRemove ? drafts.filter(function(d){
-    return d.fromAtt && autoUntouched(d) && !inAtt[nameKey(d.studentName)];
+    return d.fromAtt && dTypeOf(d)!=="특강" && autoUntouched(d) && !inAtt[nameKey(d.studentName)];
   }) : [];
 
   /* 정규 카드에 보강 내역 한 줄 — 입력 중일 때는 다음 차례로 미룹니다 */
@@ -4582,7 +4637,7 @@ function autoSync(manual){
   if(added.length || moved.length || mkCh){ renderEntries(); updateSticky(); }
   autoLast = added.map(function(d){ return d.key; });
 
-  if(manual && !added.length && !moved.length && !missing.length && !mkCh
+  if(manual && !spN && !added.length && !moved.length && !missing.length && !mkCh
      && !autoAskMove.length && !autoAskReg.length && !autoGone.length && !autoAskMk.length){
     toast("출석부와 이미 똑같습니다");
   }
@@ -4736,8 +4791,8 @@ function renderAutoBox(){
       +(c.mode===m[0]?" checked":"")+'><b>'+m[1]+'</b><span class="tiny">'+m[2]+'</span></label>';
   });
   h+='</div>';
-  h+='<label class="atchk"><input type="checkbox" id="atReg"'+(c.regularOnly?" checked":"")+'> '
-    +'정규 수업에만 (특강에는 자동으로 넣지 않습니다)</label>';
+  h+='<label class="atchk"><input type="checkbox" id="atSp"'+(c.spAuto?" checked":"")+'> '
+    +'특강 출석부(방학특강)의 학생도 자동으로 넣기</label>';
   h+='<label class="atchk"><input type="checkbox" id="atRm"'+(c.askRemove?" checked":"")+'> '
     +'출석부에서 이름이 빠지면 물어보기 (입력한 내용이 있는 카드는 절대 지우지 않습니다)</label>';
   var nReg=Object.keys(DB.meta.regPeriod||{}).length;
@@ -4751,7 +4806,7 @@ function renderAutoBox(){
       c2.mode=e.target.value; save();
       $$(".atpick label", box).forEach(function(l){ l.classList.toggle("on", l.querySelector("input").checked); });
     }
-    else if(e.target.id==="atReg"){ c2.regularOnly=e.target.checked; save(); }
+    else if(e.target.id==="atSp"){ c2.spAuto=e.target.checked; save(); }
     else if(e.target.id==="atRm"){ c2.askRemove=e.target.checked; save(); }
   });
   $("#atNow").addEventListener("click", function(){ switchView("today"); setTimeout(function(){ autoSync(true); },60); });
@@ -6080,7 +6135,7 @@ $("#searchResult").addEventListener("click", function(e){
   var act=e.target.closest("[data-act]");
   if(act && act.getAttribute("data-act")==="edit"){
     var r=recById(id);
-    curDate=r.date; curType=r.type;
+    curDate=r.date; curType=(r.type==="특강"? "특강":"정규");
     $("#dDate").value=curDate;
   $("#dPeriod").innerHTML=periodOptions(curPeriod);
     $$('#dType button').forEach(function(b){ b.setAttribute("aria-pressed", b.getAttribute("data-v")===curType); });
@@ -6210,7 +6265,7 @@ function renderStudents(){
   var h='<thead><tr><th style="width:110px">이름</th><th style="width:70px">학년</th><th>학교</th><th>학부모</th><th>연락처</th><th>메모</th><th style="width:92px" title="학생용 카드 리포트의 기본 디자인">카드</th><th style="width:104px" title="링크로 보낼 때의 기본 모양">링크</th><th style="width:130px"></th></tr></thead><tbody>';
   DB.students.forEach(function(s){
     h+='<tr data-id="'+s.id+'"'+(s.active===false?' style="opacity:.5"':'')+'>';
-    h+='<td><input type="text" data-f="name" value="'+esc(s.name)+'"></td>';
+    h+='<td><input type="text" data-f="name" value="'+esc(s.name)+'"'+(s.sp? ' title="방학특강 명단에서 자동으로 등록된 학생" style="border-left:4px solid #7A5C14"' : '')+'></td>';
     h+='<td><input type="text" data-f="grade" value="'+esc(s.grade||"")+'"></td>';
     h+='<td><input type="text" data-f="school" value="'+esc(s.school||"")+'"></td>';
     h+='<td><input type="text" data-f="parent" value="'+esc(s.parent||"")+'" placeholder="어머니"></td>';
@@ -6714,7 +6769,7 @@ function refreshPickers(){
 function studentPickerHTML(){
   var list=DB.students.filter(function(s){return s.active!==false;}).sort(cmpStudent);
   var already={};
-  drafts.forEach(function(d){ already[d.studentId]=d.period; });
+  drafts.forEach(function(d){ if(dTypeOf(d)===curType) already[d.studentId]=d.period; });
   var h='<div class="row mb">'
     +'<div style="flex:1;min-width:118px"><label class="f">추가할 교시</label><select id="pickPeriod">'+periodOptions(curPeriod)+'</select></div>'
     +'<div style="flex:2;min-width:150px"><label class="f">이름 · 학년 검색</label><input type="text" id="pickSearch" placeholder="예: 고1, 장주하"></div>'
@@ -6754,13 +6809,13 @@ function openStudentPicker(){
       ids.forEach(function(id){
         var stu=DB.students.filter(function(s){return s.id===id;})[0];
         if(!stu) return;
-        if(drafts.some(function(d){return d.studentId===stu.id;})) return;
+        if(drafts.some(function(d){return d.studentId===stu.id && dTypeOf(d)===curType;})) return;
         drafts.push(newDraft(stu, period));
         n++;
       });
       curPeriod=period; $("#dPeriod").value=period;
       closeModals(); renderEntries();
-      toast(n+"명을 "+period+"에 추가했습니다");
+      toast(n+"명을 "+(curType==="특강"? "특강 ":"")+period+"에 추가했습니다");
     }],
     ["취소","ghost",closeModals]
   ]);
@@ -6805,7 +6860,7 @@ $("#btnAddAll").addEventListener("click", function(){
   var added=0;
   names.forEach(function(nm){
     var stu=studentByName(nm); if(!stu || stu.active===false) return;
-    if(drafts.some(function(d){return d.studentId===stu.id;})) return;
+    if(drafts.some(function(d){return d.studentId===stu.id && dTypeOf(d)===curType;})) return;
     drafts.push(newDraft(stu, curPeriod)); added++;
   });
   renderEntries();
@@ -6814,7 +6869,7 @@ $("#btnAddAll").addEventListener("click", function(){
 $("#btnCarry").addEventListener("click", function(){
   var n=0;
   drafts.forEach(function(d){
-    var p=pickSourceLesson(d.studentName, curDate, d.id);
+    var p=pickSourceLesson(d.studentName, curDate, d.id, dTypeOf(d));
     if(!p) return;
     if(p.progress&&p.progress.length){
       d.progress=p.progress.map(function(x){return {book:x.book,unit:"",unitIdx:x.unitIdx,rate:x.rate,auto:true};});
@@ -6830,7 +6885,7 @@ $("#dType").addEventListener("click", function(e){
   var b=e.target.closest("button[data-v]"); if(!b) return;
   curType=b.getAttribute("data-v");
   $$("button",this).forEach(function(x){ x.setAttribute("aria-pressed", x===b); });
-  loadDay();
+  toast(curType==="특강"? "이제 추가하는 학생은 특강 수업으로 들어갑니다" : "이제 추가하는 학생은 정규 수업으로 들어갑니다");
 });
 
 function boot(){
@@ -6930,6 +6985,12 @@ function mergeRows(b,l,r,prefL){
 function mergeWeek(b,l,r,prefL){
   if(!l) return jcopy(r); if(!r) return jcopy(l);
   b=b||{};
+  function spOf(){ return (l.sp && r.sp)? mergeWeek(b.sp, l.sp, r.sp, prefL) : jcopy(l.sp||r.sp); }
+  if(!!l.auto!==!!r.auto){                       /* 한쪽이 '특강만 적힌 주'(정규는 자동본)면 정규 칸은 실제로 적은 쪽을 그대로 */
+    var real=jcopy(l.auto? r : l);
+    if(l.sp||r.sp) real.sp=spOf();
+    return real;
+  }
   var o=jcopy(prefL? l : r);
   o.label=m3(b.label,l.label,r.label,prefL);
   var np=Math.max((l.periods||[]).length,(r.periods||[]).length);
@@ -6957,6 +7018,7 @@ function mergeWeek(b,l,r,prefL){
     for(var q=0;q<npp;q++) od.p.push(mergeRows((bd.p||[])[q],(ld.p||[])[q],(rd.p||[])[q],prefL));
     o.days.push(od);
   }
+  if(l.sp||r.sp) o.sp=spOf();                    /* 특강 출석부도 칸 단위로 합칩니다 */
   return o;
 }
 function mergeMeta(b,l,r,prefL){
@@ -7071,6 +7133,7 @@ function attRefreshFrame(){
 }
 function attReloadInPlace(cw){
   try{
+    if(typeof cw.__attReload==="function") return cw.__attReload()===true;
     return cw.eval("(function(){"
       + "var m=localStorage.getItem('att:meta'); if(m){ var nm=JSON.parse(m); nm.weeks=nm.weeks||[]; meta=nm; }"
       + "if(week && week.key){ var w=localStorage.getItem('att:w:'+week.key); if(w) week=JSON.parse(w); }"
@@ -7165,6 +7228,7 @@ function cellInfo(a,h){
 function to24(t,d,p){
   var m=String(t||"").match(/^(\d{1,2}):(\d{2})$/); if(!m) return "";
   var h=+m[1], mm=m[2];
+  if(p>=10){ if(h<9) h+=12; return p2(h)+":"+mm; }   // 특강 칸 (11:00 · 2:00) : 9시 전 숫자만 오후
   if(h<13){
     if(d===5 && p===0){ if(h<8) h+=12; }       // 토요일 1교시 10:00-1:00
     else if(h<12) h+=12;                        // 평일 · 토요일 2교시는 오후
@@ -7225,11 +7289,12 @@ function cellIsMakeup(c){ return !!c && (/보강/.test(String(c.h||"")) || /보�
 /* 카드 하나에 이을 칸 고르기
    · prefP 가 있으면 그 교시만
    · 보강 카드가 아니면 보강 칸보다 정규 칸을, 같은 교시를 먼저 */
-function attCellFor(date, name, prefP, wantP, wantMk){
+function attCellFor(date, name, prefP, wantP, wantMk, sp){
   if(!DB.att || !DB.att.weeks) return null;
   var dt=parseISO(date), d=(dt.getDay()+6)%7; if(d>5) return null;
   var W=DB.att.weeks[attWeekKey(date)]; if(!W || !W.w || !W.w.days || !W.w.days[d]) return null;
-  var key=nameKey(name), day=W.w.days[d], best=null, bestScore=-1;
+  var key=nameKey(name), day=sp? (W.w.sp && W.w.sp.days && W.w.sp.days[d]) : W.w.days[d], best=null, bestScore=-1;
+  if(!day) return null;
   for(var p=0;p<(day.p||[]).length;p++){
     if(prefP!=null && p!==prefP) continue;          /* 고른 교시의 자리만 봅니다 */
     var rows=day.p[p]||[];
@@ -7245,8 +7310,10 @@ function attCellFor(date, name, prefP, wantP, wantMk){
 /* 새 카드 : 출석부 칸에서 채웁니다 */
 function prefillFromAtt(dr, rateOnly, prefP){
   var wantP = dr.period==="1교시"? 0 : dr.period==="2교시"? 1 : null;
-  var f=attCellFor(curDate, dr.studentName, prefP, wantP, dr.attendance==="보강"); if(!f) return;
-  var cv=valsFromCell(cellInfo(f.cell.a, f.cell.h), f.d, f.p);
+  var isSp=dTypeOf(dr)==="특강";
+  if(isSp && prefP==null) prefP=wantP;                 /* 특강은 같은 교시 칸만 */
+  var f=attCellFor(curDate, dr.studentName, prefP, wantP, dr.attendance==="보강", isSp); if(!f) return;
+  var cv=valsFromCell(cellInfo(f.cell.a, f.cell.h), f.d, isSp? f.p+10 : f.p);
   if(!rateOnly){
     dr.period = f.p===0? "1교시" : f.p===1? "2교시" : dr.period;
     if(cv.attendance!==null) dr.attendance=cv.attendance;
@@ -7260,13 +7327,35 @@ function prefillFromAtt(dr, rateOnly, prefP){
                 v:{attendance:dr.attendance, arriveAt:hasArr(dr.attendance)? (dr.arriveAt||"") : "", rate:rate}};
 }
 
-/* 한 바퀴 맞추기 */
+/* 한 바퀴 맞추기 : 정규 출석부 ↔ 정규 기록, 특강 출석부 ↔ 특강 기록 */
 function linkPass(){
+  var a=linkPassOn(false), b=linkPassOn(true);
+  Object.keys(b.dates).forEach(function(k){ a.dates[k]=1; });
+  return {rec:a.rec||b.rec, att:a.att||b.att, dates:a.dates};
+}
+function linkPickSp(list, r){
+  var want = r.period==="1교시"? 0 : r.period==="2교시"? 1 : -1;
+  var m=list.filter(function(g){ return g.p===want; })[0];
+  return m || (list.length===1 && want<0 ? list[0] : null);
+}
+function linkPassOn(sp){
   var out={rec:false, att:false, dates:{}};
   if(!DB.att || !DB.att.weeks) return out;
-  var idx={};
+  var idx={}, idxL={}, spHas={};
+  if(!sp){                                       /* 특강 출석부에 자리가 있는 특강 기록은 정규 칸과 잇지 않습니다 */
+    Object.keys(DB.att.weeks).forEach(function(wk){
+      var w0=DB.att.weeks[wk] && DB.att.weeks[wk].w; if(!w0 || !w0.sp || !w0.sp.days) return;
+      var mon0=parseISO(wk);
+      w0.sp.days.forEach(function(day, d){
+        var dt=new Date(mon0); dt.setDate(dt.getDate()+d); var date=ymdOf(dt);
+        ((day && day.p)||[]).forEach(function(rows){ (rows||[]).forEach(function(c){ if(c && c.n) spHas[date+"|"+nameKey(c.n)]=1; }); });
+      });
+    });
+  }
   DB.records.forEach(function(r){
     var k=r.date+"|"+nameKey(r.studentName);
+    if(sp){ if(r.type==="특강") (idxL[k]=idxL[k]||[]).push(r); return; }
+    if(r.type==="특강" && spHas[k]) return;
     if(!idx[k] || (idx[k].type!=="정규" && r.type==="정규")) idx[k]=r;
   });
   var now=Date.now(), nowIso=new Date(now).toISOString();
@@ -7275,7 +7364,8 @@ function linkPass(){
   Object.keys(DB.att.weeks).forEach(function(wk){
     var W=DB.att.weeks[wk], w=W && W.w; if(!w || !w.days) return;
     var mon=parseISO(wk);
-    w.days.forEach(function(day, d){
+    var daysX = sp? (w.sp && w.sp.days) : w.days; if(!daysX) return;
+    daysX.forEach(function(day, d){
       if(!day || !day.p) return;
       var dt=new Date(mon); dt.setDate(dt.getDate()+d);
       var date=ymdOf(dt);
@@ -7290,10 +7380,11 @@ function linkPass(){
     });
   });
   order.forEach(function(sk){
-          var r=idx[sk]; if(!r) return;
-          var g=linkPick(groups[sk], r); if(!g) return;   // 정규 기록은 보강 칸과 잇지 않습니다
+    var rs = sp? (idxL[sk]||[]) : (idx[sk]? [idx[sk]] : []);
+    rs.forEach(function(r){
+          var g = sp? linkPickSp(groups[sk], r) : linkPick(groups[sk], r); if(!g) return;   // 정규 기록은 보강 칸과 잇지 않습니다
           var cell=g.cell, d=g.d, p=g.p, W=g.W, date=g.date;
-          var ci=cellInfo(cell.a, cell.h), cv=valsFromCell(ci,d,p), rv=recVals(r);
+          var ci=cellInfo(cell.a, cell.h), cv=valsFromCell(ci,d,sp? p+10 : p), rv=recVals(r);
           var link=r.att, recCh=false, cellCh=false;
           if(!link){
             /* 처음 잇기 : 서로 비어 있는 것만 채웁니다 */
@@ -7319,6 +7410,7 @@ function linkPass(){
           if(cellCh){ if(touchedW.indexOf(W)<0) touchedW.push(W); out.att=true; }
           r.att={a:cell.a||"", h:cell.h||"", v:recVals(r)};
           out.rec=true;
+    });
   });
   touchedW.forEach(function(W){ W.t=now; });
   return out;
@@ -7373,10 +7465,198 @@ function addFromAtt(){
 }
 document.addEventListener("click", function(e){ if(e.target && e.target.id==="btnFromAtt") autoSync(true); });
 
+
+/* =========================================================
+   방학특강 연결  (v46)
+   · 로드맵 「방학특강」 계획안에서 내 특강의 수업일 · 확정 학생 · 교재 · 회차 내용을 읽어 이 기기에 적어 둡니다.
+   · 출석부의 [특강] 화면이 이 내용으로 명단을 넣고, 오늘 수업이 특강 카드를 만듭니다.
+   · 로드맵 비밀번호는 저장하지 않습니다 (로그인 상태만 브라우저가 기억합니다).
+   ========================================================= */
+var RM_CFG={"apiKey": "AIzaSyBuQ02C_vNciOA4lxwUzhcwYcrAV3FgpIs", "authDomain": "sudo-roadmap.firebaseapp.com", "projectId": "sudo-roadmap", "appId": "1:432048772358:web:3d852107f8b363c0937a87"};
+var SP_PLAN_KEY="dailyreport.spplan";
+function spPlanGet(){ try{ var p=JSON.parse(localStorage.getItem(SP_PLAN_KEY)||"null"); return (p && Array.isArray(p.list))? p : null; }catch(e){ return null; } }
+function rmReady(){
+  var V="https://www.gstatic.com/firebasejs/10.12.2/";
+  var pre = (typeof fbOn==="function" && fbOn())? fbReady().catch(function(){}) : Promise.resolve();
+  return pre.then(function(){
+    if(window.firebase && firebase.firestore && firebase.auth) return;
+    return loadScript(V+"firebase-app-compat.js").then(function(){ return loadScript(V+"firebase-firestore-compat.js"); })
+      .then(function(){ return loadScript(V+"firebase-auth-compat.js"); });
+  }).then(function(){
+    var a=firebase.apps.filter(function(x){ return x.name==="roadmap"; })[0];
+    return a || firebase.initializeApp(RM_CFG, "roadmap");
+  });
+}
+function rmUser(app){ return new Promise(function(res){ var un=app.auth().onAuthStateChanged(function(u){ un(); res(u); }); }); }
+function spSlotOf(time){
+  var m=String(time||"").match(/(\d{1,2})[:.](\d{2})/); if(!m) return 0;
+  var h=+m[1]; if(h<9) h+=12;
+  return (h*60+(+m[2]) < 13*60+30)? 0 : 1;            /* 13:30 전에 시작하면 특강 1교시, 그 뒤면 2교시 */
+}
+function rmFetchPlan(){
+  return rmReady().then(function(app){
+    return rmUser(app).then(function(u){
+      if(!u){ var e=new Error("need-login"); e.code="need-login"; throw e; }
+      return app.firestore().collection("specials").get().then(function(snap){
+        var me=String(u.email||"").toLowerCase(), cut=ymdOf(new Date(Date.now()-60*864e5)), list=[];
+        snap.forEach(function(doc){
+          var x=doc.data()||{};
+          if(x.kind==="season" || x.deleted) return;
+          if(!(x.teacherId===u.uid || String(x.teacherEmail||"").toLowerCase()===me)) return;
+          var ses=(x.sessions||[]).filter(function(z){ return z && z.date; }).map(function(z,i){ return {date:z.date, text:String(z.text||""), no:i+1}; });
+          if(!ses.some(function(z){ return z.date>=cut; })) return;                 /* 끝난 지 오래된 특강은 뺍니다 */
+          list.push({ id:doc.id, title:String(x.title||"방학특강"), time:String(x.time||""), slot:spSlotOf(x.time), book:String(x.book||""),
+            sessions:ses,
+            students:(x.students||[]).filter(function(st){ return st && st.name && st.status==="확정"; }).map(function(st){
+              var gl=String(st.grade||""), gm=gl.match(/\d+/);
+              return { n:String(st.name).trim(), s:String(st.school||""), g:gm? gm[0] : gl, gl:gl };
+            }) });
+        });
+        list.sort(function(a,b){ return a.slot-b.slot || (a.title<b.title? -1 : 1); });
+        var plan={at:Date.now(), email:me, list:list};
+        try{ localStorage.setItem(SP_PLAN_KEY, JSON.stringify(plan)); }catch(e2){}
+        return plan;
+      });
+    });
+  });
+}
+function spFrameSay(ok, msg){
+  try{ var cw=(attFrame && attLoaded)? attFrame.contentWindow : null; if(cw && typeof cw.__spPlanUpdated==="function") cw.__spPlanUpdated(ok, msg); }catch(e){}
+}
+function spErrText(e){
+  var c=(e && e.code)||"";
+  if(/permission-denied/.test(c)) return "로드맵에서 방학특강을 읽을 권한이 없습니다. 로드맵 계정이 승인된 계정인지 확인해 주세요.";
+  if(/wrong-password|invalid-credential|user-not-found|invalid-email|invalid-login/.test(c)) return "메일 또는 비밀번호가 맞지 않습니다.";
+  if(/too-many-requests/.test(c)) return "잠시 뒤에 다시 시도해 주세요.";
+  if(/network|unavailable|no-network/.test(c) || /no-network/.test(String(e && e.message))) return "인터넷 연결을 확인해 주세요.";
+  return "로드맵 계획안을 읽지 못했습니다.";
+}
+/* ask : 로그인이 필요하면 창을 띄웁니다 */
+function spRefresh(ask){
+  return rmFetchPlan().then(function(plan){
+    var n=plan.list.length, st={}; plan.list.forEach(function(x){ x.students.forEach(function(z){ st[nameKey(z.n)]=1; }); });
+    var msg= n? "로드맵 계획안을 읽었습니다 — 내 특강 "+n+"개 · 확정 "+Object.keys(st).length+"명" : "로드맵에 내 이름으로 된 방학특강이 없습니다";
+    spFrameSay(true, msg);
+    try{ autoSoon(); }catch(e){}
+    return plan;
+  }).catch(function(e){
+    if(e && e.code==="need-login"){ if(ask) spLoginDialog(); else spFrameSay(false, "로드맵에 연결되어 있지 않습니다 — [특강 명단 넣기]를 눌러 연결해 주세요"); return null; }
+    console.warn("방학특강 읽기 실패", e);
+    spFrameSay(false, spErrText(e)); if(ask) toast(spErrText(e));
+    return null;
+  });
+}
+function spLoginDialog(note){
+  var last=""; try{ last=(spPlanGet()||{}).email||""; }catch(e){}
+  if(!last){ try{ last=googleEmail()||""; }catch(e){} }
+  var h='<p class="small" style="margin:0 0 10px;line-height:1.6">로드맵 앱에서 쓰는 메일과 비밀번호를 입력해 주세요. 한 번 연결하면 이 기기에서는 다시 묻지 않습니다. 비밀번호는 저장하지 않습니다.</p>'
+    +'<label class="f">로드맵 메일</label><input type="email" id="rmEmail" autocomplete="username" value="'+esc(last)+'">'
+    +'<label class="f" style="margin-top:8px">로드맵 비밀번호</label><input type="password" id="rmPw" autocomplete="current-password">'
+    +'<div class="small" id="rmMsg" style="color:#b3261e;margin-top:8px;min-height:18px">'+esc(note||"")+'</div>';
+  openDialog("로드맵에 연결", h, [
+    ["연결","primary",function(){
+      var em=($("#rmEmail").value||"").trim(), pw=$("#rmPw").value||"", msg=$("#rmMsg");
+      if(!em || !pw){ msg.textContent="메일과 비밀번호를 입력해 주세요."; return; }
+      msg.style.color="#555"; msg.textContent="연결하는 중…";
+      rmReady().then(function(app){ return app.auth().signInWithEmailAndPassword(em, pw); })
+        .then(function(){ closeModals(); toast("로드맵에 연결했습니다"); return spRefresh(false); })
+        .catch(function(e){ msg.style.color="#b3261e"; msg.textContent=spErrText(e); });
+    }],
+    ["취소","ghost",function(){ closeModals(); spFrameSay(false, "로드맵에 연결하지 않았습니다 — 명단은 직접 적을 수 있습니다"); }]
+  ]);
+  setTimeout(function(){ var el=$(last? "#rmPw" : "#rmEmail"); if(el) el.focus(); }, 80);
+}
+function spRelogin(){
+  rmReady().then(function(app){ return app.auth().signOut(); }).catch(function(){}).then(function(){
+    try{ localStorage.removeItem(SP_PLAN_KEY); }catch(e){}
+    spFrameSay(false, "로드맵 계정을 바꿉니다");
+    spLoginDialog();
+  });
+}
+window.addEventListener("message", function(e){
+  var t=e.data && e.data.type;
+  if(t==="dr-sp-refresh") spRefresh(true);
+  else if(t==="dr-sp-login") spRelogin();
+});
+/* 연결해 둔 기기는 열 때 한 번, 3시간이 지났으면 조용히 새로 읽습니다 */
+setTimeout(function(){
+  try{ var p=spPlanGet(); if(p && Date.now()-(p.at||0) > 3*3600*1000) spRefresh(false); }catch(e){}
+}, 6000);
+
+/* ----- 그날 특강 학생 : 특강 출석부가 있으면 출석부, 없으면 계획안 ----- */
+function spRosterFor(date){
+  var out=[], dt=parseISO(date), d=(dt.getDay()+6)%7; if(d>5) return out;
+  var plan=spPlanGet();
+  var todays=(plan? plan.list : []).filter(function(x){ return (x.sessions||[]).some(function(z){ return z.date===date; }); });
+  function planOf(name, slot){
+    var k=nameKey(name);
+    var c=todays.filter(function(x){ return (x.students||[]).some(function(st){ return nameKey(st.n)===k; }); });
+    return c.filter(function(x){ return (+x.slot||0)===slot; })[0] || (c.length===1? c[0] : null);
+  }
+  var W=DB.att && DB.att.weeks && DB.att.weeks[attWeekKey(date)];
+  var sheet=W && W.w && W.w.sp && W.w.sp.days;
+  if(sheet){
+    ((sheet[d]||{}).p||[]).forEach(function(rows, p){
+      if(p>1) return;
+      (rows||[]).forEach(function(c){ if(c && c.n) out.push({n:String(c.n).trim(), s:c.s||"", g:c.g||"", gl:"", slot:p, x:planOf(c.n,p)}); });
+    });
+  }else{
+    todays.forEach(function(x){ (x.students||[]).forEach(function(st){ out.push({n:st.n, s:st.s, g:st.g, gl:st.gl, slot:(+x.slot||0), x:x}); }); });
+  }
+  return out;
+}
+function spGradeLabel(r){
+  if(r.gl) return r.gl;
+  var g=String(r.g||""), s=String(r.s||"");
+  if(!/^\d$/.test(g)) return g;
+  return (/초$|초등/.test(s)? "초" : /고$|고등/.test(s)? "고" : /중$|중학/.test(s)? "중" : "")+g;
+}
+/* 특강 카드 만들기 — 내 학생 명단에 없는 특강 학생은 '특강' 표시로 등록합니다. 만든 카드 수를 돌려줍니다 */
+function spSync(manual){
+  var ros=spRosterFor(curDate); if(!ros.length) return 0;
+  var have={}; drafts.forEach(function(x){ if(dTypeOf(x)==="특강") have[nameKey(x.studentName)+"|"+x.period]=x; });
+  var added=0, reg=[];
+  ros.forEach(function(r){
+    var k=nameKey(r.n); if(!k) return;
+    var pname=r.slot===0? "1교시" : "2교시";
+    if(have[k+"|"+pname]) { var ex=have[k+"|"+pname]; if(!ex.sp && r.x){ ex.sp=spInfo(r.x); } return; }
+    var stu=DB.students.filter(function(z){ return nameKey(z.name)===k; })[0];
+    if(!stu){
+      stu={id:uid(), name:r.n, grade:spGradeLabel(r), school:r.s||"", parent:"", phone:"", memo:"방학특강", active:true, sp:true};
+      DB.students.push(stu); reg.push(r.n);
+    }
+    if(stu.active===false) return;
+    var nd=newDraft(stu, pname, "특강");
+    nd.period=pname;
+    if(r.x){
+      nd.sp=spInfo(r.x);
+      var p0=nd.progress && nd.progress[0];
+      if(p0){
+        if(!p0.book && r.x.book){ p0.book=r.x.book; }                    /* 계획안의 교재 */
+        var ses=(r.x.sessions||[]).filter(function(z){ return z.date===curDate; })[0];
+        var line= ses? (ses.no+"회차"+(ses.text? " · "+ses.text : "")) : "";      /* 그날 회차 내용 */
+        if(line && isRichEmpty(p0.note)) p0.note=esc(line);
+      }
+    }
+    nd.fromAtt=true; nd.autoSig=autoSig(nd);
+    drafts.push(nd); have[k+"|"+pname]=nd; added++;
+  });
+  if(reg.length){ try{ save(); refreshPickers(); if(typeof renderStudents==="function") renderStudents(); }catch(e){} }
+  if(added){ renderEntries(); updateSticky(); }
+  if(added || reg.length){
+    toast("특강 학생 "+added+"명의 카드를 만들었습니다"+(reg.length? " · 학생 관리에 새로 등록 "+reg.length+"명" : ""));
+  }
+  return added;
+}
+function spInfo(x){
+  var ses=(x.sessions||[]).filter(function(z){ return z.date===curDate; })[0];
+  return {id:x.id, title:x.title, no:ses? ses.no : 0};
+}
+
 /* =========================================================
    앱 버전 · 새 버전 자동 적용
    ========================================================= */
-var APP_VERSION="v45";
+var APP_VERSION="v46";
 var swReg=null, swReloading=false;
 var hadController=!!(navigator.serviceWorker && navigator.serviceWorker.controller);
 function checkUpdate(){ try{ if(swReg) swReg.update(); }catch(e){} }
@@ -7717,7 +7997,7 @@ fbReady = function(){
           .then(function(){ return loadScript(V+"firebase-auth-compat.js"); }))
     .then(function(){
       var c=fbCfg();
-      if(!firebase.apps.length){
+      if(!firebase.apps.some(function(a){ return a.name==="[DEFAULT]"; })){
         firebase.initializeApp({apiKey:c.apiKey, authDomain:c.authDomain, projectId:c.projectId, appId:c.appId});
       }
       var db=firebase.firestore();
@@ -8893,7 +9173,7 @@ document.addEventListener("click", function(e){
 var wipPend={}, wipT=null;
 function wipRec(d){
   var r=draftToRecord(d);
-  r.date=d.wipDate||curDate; r.type=d.wipType||curType;
+  r.date=d.wipDate||curDate; r.type=d.wipType||d.type||curType;
   r.id=null; delete r.savedAt;
   return r;
 }
@@ -8910,7 +9190,7 @@ function wipFlush(){
     if(!d || d.saved) return;
     if(!d.id && autoUntouched(d)) return;                         // 출석부에서 저절로 생긴 빈 카드는 그대로
     if(!(d.wipDirty || d.wipId || !d.id)) return;
-    if(!d.wipDate){ d.wipDate=curDate; d.wipType=curType; }
+    if(!d.wipDate){ d.wipDate=curDate; d.wipType=d.type||curType; }
     var rec=wipRec(d), sig=JSON.stringify(rec);
     d.wipDirty=false;
     if(d.wipSig===sig) return;                                    // 내용이 그대로면 다시 적지 않습니다
@@ -8943,8 +9223,9 @@ function wipApply(){
   });
   if(dropped){ rawSet(JSON.stringify(DB)); try{ scheduleSync(); }catch(e){} }
   DB.wip.forEach(function(w){
-    if(w.date!==curDate || w.type!==curType) return;
+    if(w.date!==curDate) return;
     var nd=draftFromRecord(w.rec);
+    nd.type=(w.type==="특강"? "특강":"정규");
     nd.id=w.recId||null; nd.saved=false;
     nd.wipId=w.id; nd.wipSig=JSON.stringify(w.rec); nd.wipDate=w.date; nd.wipType=w.type; nd.wipAt=w.at;
     nd.period=w.period||nd.period;
@@ -8960,7 +9241,7 @@ function wipApply(){
     var r=_md.apply(this, arguments);
     if(d && d.key){
       d.wipDirty=true;
-      if(!d.wipDate){ d.wipDate=curDate; d.wipType=curType; }
+      if(!d.wipDate){ d.wipDate=curDate; d.wipType=d.type||curType; }
       wipPend[d.key]=d;
       clearTimeout(wipT); wipT=setTimeout(wipFlushSave, 800);
     }

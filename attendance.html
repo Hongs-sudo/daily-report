@@ -355,6 +355,25 @@
   .m-att button.k3.on{border-color:var(--navy);background:var(--amber);color:var(--navy)}
   .m-save{text-align:center;background:var(--navy);color:#fff;border:none;border-radius:14px;padding:16px;font:inherit;font-size:16px;font-weight:700;cursor:pointer}
 
+  /* ---------- 정규 | 특강 ---------- */
+  .modeseg{display:inline-flex;border:1.5px solid var(--navy);border-radius:7px;overflow:hidden;gap:0!important}
+  .modeseg button{border:none;border-radius:0;background:#fff;color:var(--navy);font:inherit;font-weight:800;padding:6px 16px;cursor:pointer;font-size:13.5px}
+  .modeseg button.on{background:var(--navy);color:#fff}
+  .modeseg button#modeSp.on{background:#7A5C14}
+  .modeseg small{font-weight:600;font-size:11.5px;margin-left:5px;opacity:.9}
+  .sponly{display:none!important}
+  body.sp-mode .sponly{display:flex!important}
+  body.sp-mode .regonly{display:none!important}
+  #spBan{align-items:center;gap:10px;background:#FBF6E6;border:1.5px solid #E3D09A;border-radius:8px;padding:7px 12px;font-size:13px;flex-wrap:wrap}
+  #spBan b{color:#7A5C14}
+  #spBan button.b.gold{background:#7A5C14;border-color:#7A5C14;color:#fff;font-weight:700}
+  body.sp-mode table.att td.plab{background:#7A5C14;color:#fff}
+  body.sp-mode table.att td.plab .pl-txt{color:#fff}
+  body.sp-mode table.att td.wk,body.sp-mode table.att td.who{background:#F3E6BE}
+  .page.spg table.att td.plab{background:#7A5C14!important;color:#fff!important}
+  .m-spstrip{display:flex;align-items:center;gap:8px;background:#7A5C14;color:#fff;font-weight:700;font-size:13.5px;padding:8px 14px}
+  .m-spstrip button{margin-left:auto;border:1px solid #fff;background:transparent;color:#fff;border-radius:8px;padding:4px 10px;font:inherit;font-size:12.5px}
+
   /* ---------- 인쇄 ---------- */
   @page{size:A4 landscape;margin:5mm}
   @media print{
@@ -438,6 +457,9 @@
 
 <div class="bar">
   <div class="bar-in">
+    <div class="grp modeseg" title="정규 출석부와 특강 출석부를 바꿔 봅니다">
+      <button id="modeReg" class="on">정규</button><button id="modeSp">특강<small id="spCnt"></small></button>
+    </div>
     <div class="grp">
       <button class="b sq" id="prevW" title="이전 주">◀</button>
       <input class="f" type="date" id="mon" title="그 주 월요일">
@@ -452,9 +474,9 @@
     </div>
     <div class="grp">
       <select class="f" id="weekList" title="저장된 주차"></select>
-      <button class="b" id="delWeek">이 주 지우기</button>
+      <button class="b regonly" id="delWeek">이 주 지우기</button>
     </div>
-    <div class="grp">
+    <div class="grp regonly">
       <button class="b" id="copyPrev">지난주 명단 복사</button>
       <button class="b" id="loadTpl">기본 명단 불러오기</button>
       <button class="b" id="saveTpl">기본 명단으로 저장</button>
@@ -462,7 +484,7 @@
     <div class="grp">
       <button class="b" id="sortNow" title="학년 → 학생명 순으로 정리">학년·이름순 정리</button>
       <button class="b" id="autoSortBtn" title="칸에서 손을 떼면 스스로 정리합니다">자동 정렬</button>
-      <button class="b" id="satCarryBtn" title="켜 두면 토요일 명단도 다음 주로 이어집니다">토요일 명단 이어가기</button>
+      <button class="b regonly" id="satCarryBtn" title="켜 두면 토요일 명단도 다음 주로 이어집니다">토요일 명단 이어가기</button>
     </div>
     <span class="fname off" id="fname">파일 미연결</span>
     <div class="status" id="status">불러오는 중…</div>
@@ -502,6 +524,7 @@
       <span class="lbl">인쇄</span>
       <button class="b" id="pm6">한 장(월~토)</button>
       <button class="b" id="pm3">두 장(월화수 / 목금토)</button>
+      <button class="b" id="pmAll" title="정규 한 장 + 특강 한 장">모두 인쇄(정규+특강)</button>
     </div>
     <div class="grp">
       <button class="b pri" id="installBtn" style="display:none">앱 설치</button>
@@ -514,6 +537,13 @@
     <div class="status hint">
       "파일에 저장"으로 파일을 한 번 정해 두면, 그 뒤로는 고칠 때마다 그 파일에 자동으로 기록됩니다
     </div>
+  </div>
+
+  <div class="bar-in sponly" id="spBan">
+    <b>방학특강</b><span id="spBanTxt"></span>
+    <button class="b gold" id="spFill">특강 명단 넣기</button>
+    <button class="b" id="spCopyPrev">지난주 특강 명단 복사</button>
+    <button class="b" id="spAcct" style="display:none">로드맵 계정 바꾸기</button>
   </div>
 </div>
 
@@ -594,6 +624,14 @@ const DEFAULT_NOTICE = '※ 과제미완성 문자가 전송될 수 있도록 �
 const DEFAULT_PAD_A = ['○','△','X','휴회'];
 const DEFAULT_PAD_H = ['신규','학교행사','병결','과제미완성','결석보강','시험기간'];
 const SEED_DAYS = [{"cls":["","공수2"],"clsSt":["",""],"note":"","noteSt":"","p":[[{"n":"송태경","s":"염경중","g":"2","h":"","a":""},{"n":"신성빈","s":"월촌중","g":"2","h":"","a":""},{"n":"조효빈","s":"염경중","g":"2","h":"","a":""},{"n":"구시연","s":"월촌중","g":"3","h":"","a":""},{"n":"신지윤","s":"월촌중","g":"3","h":"","a":""},{"n":"이 현","s":"월촌중","g":"3","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""}],[{"n":"이유민","s":"월촌중","g":"1","h":"","a":""},{"n":"신하임","s":"월촌중","g":"2","h":"","a":""},{"n":"유지율","s":"월촌중","g":"2","h":"","a":""},{"n":"김도현","s":"월촌중","g":"3","h":"","a":""},{"n":"김지훈","s":"월촌중","g":"3","h":"","a":""},{"n":"박준하","s":"양정중","g":"3","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""}]]},{"cls":["",""],"clsSt":["",""],"note":"","noteSt":"","p":[[{"n":"김가온","s":"월촌중","g":"2","h":"","a":""},{"n":"이세아","s":"월촌중","g":"2","h":"","a":""},{"n":"장주하","s":"월촌중","g":"2","h":"","a":""},{"n":"주지윤","s":"월촌중","g":"2","h":"","a":""},{"n":"이용욱","s":"목운중","g":"3","h":"","a":""},{"n":"정서윤","s":"염경중","g":"2","h":"","a":"","st":{"n":"c-r"}},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""}],[{"n":"육은서","s":"신목중","g":"2","h":"","a":""},{"n":"이준서","s":"신목중","g":"2","h":"","a":""},{"n":"윤석준","s":"월촌중","g":"2","h":"","a":"","st":{"n":"c-r"}},{"n":"강나희","s":"당산중","g":"1","h":"","a":"","st":{"n":"c-r"}},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""}]]},{"cls":["","공수1(HB)"],"clsSt":["",""],"note":"","noteSt":"","p":[[{"n":"신성빈","s":"월촌중","g":"2","h":"","a":""},{"n":"구시연","s":"월촌중","g":"3","h":"","a":""},{"n":"김도현","s":"월촌중","g":"3","h":"","a":""},{"n":"김지훈","s":"월촌중","g":"3","h":"","a":""},{"n":"박준하","s":"양정중","g":"3","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""}],[{"n":"이유민","s":"월촌중","g":"1","h":"","a":""},{"n":"유지율","s":"월촌중","g":"2","h":"","a":""},{"n":"장주하","s":"월촌중","g":"2","h":"","a":""},{"n":"주지윤","s":"월촌중","g":"2","h":"","a":""},{"n":"신지윤","s":"월촌중","g":"3","h":"","a":""},{"n":"이 현","s":"월촌중","g":"3","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""}]]},{"cls":["","공수2(HB)"],"clsSt":["",""],"note":"","noteSt":"","p":[[{"n":"김가온","s":"월촌중","g":"2","h":"","a":""},{"n":"이세아","s":"월촌중","g":"2","h":"","a":""},{"n":"장주하","s":"월촌중","g":"2","h":"","a":""},{"n":"주지윤","s":"월촌중","g":"2","h":"","a":""},{"n":"이용욱","s":"목운중","g":"3","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""}],[{"n":"강나희","s":"당산중","g":"1","h":"","a":""},{"n":"육은서","s":"신목중","g":"2","h":"","a":""},{"n":"윤석준","s":"월촌중","g":"2","h":"","a":""},{"n":"이준서","s":"신목중","g":"2","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""}]]},{"cls":["중등2-1(HB)-Advanced","중등3-1(HB)-Advanced"],"clsSt":["",""],"note":"","noteSt":"","p":[[{"n":"송태경","s":"염경중","g":"2","h":"","a":""},{"n":"신성빈","s":"월촌중","g":"2","h":"","a":""},{"n":"유지율","s":"월촌중","g":"2","h":"","a":""},{"n":"정서윤","s":"염경중","g":"2","h":"","a":""},{"n":"조효빈","s":"염경중","g":"2","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""}],[{"n":"구시연","s":"월촌중","g":"3","h":"","a":""},{"n":"김도현","s":"월촌중","g":"3","h":"","a":""},{"n":"김지훈","s":"월촌중","g":"3","h":"","a":""},{"n":"박준하","s":"양정중","g":"3","h":"","a":""},{"n":"신지윤","s":"월촌중","g":"3","h":"","a":""},{"n":"이 현","s":"월촌중","g":"3","h":"","a":""},{"n":"이윤수","s":"목운중","g":"3","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""}]]},{"cls":["",""],"clsSt":["",""],"note":"","noteSt":"","p":[[{"n":"송태경","s":"염경중","g":"2","h":"","a":"","st":{"n":"c-b"}},{"n":"신성빈","s":"월촌중","g":"2","h":"","a":"","st":{"n":"c-b"}},{"n":"구시연","s":"월촌중","g":"3","h":"","a":"","st":{"n":"c-b"}},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"조효빈","s":"염경중","g":"2","h":"","a":""}],[{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""},{"n":"","s":"","g":"","h":"","a":""}]]}];
+
+/* 특강 출석부 : 정규와 같은 주 기록 안의 sp 칸에 따로 담습니다 */
+const SP_PERIODS = [
+  {wd:'특강 1교시\n11:00-1:00', sat:'특강 1교시\n11:00-1:00', rows:ROWS_DEFAULT},
+  {wd:'특강 2교시\n2:00-4:00',  sat:'특강 2교시\n2:00-4:00',  rows:ROWS_DEFAULT}
+];
+const SP_PLAN_KEY = 'dailyreport.spplan';
+let spMode = false, regWeek = null;
 
 let meta = null, week = null;
 let dirty = false, saveTimer = null, lastCell = null;
@@ -812,8 +850,16 @@ async function saveAll(){
   // 손대지 않은 자동 생성본은 저장하지 않습니다 (다음에 열 때 직전 주차를 다시 비춥니다)
   if (week.auto) { dirty = false; return; }
   if (!meta.weeks.includes(week.key)) { meta.weeks.push(week.key); meta.weeks.sort(); renderWeekList(); }
+  if (spMode && regWeek) {
+    // 특강 출석부 : 같은 주 기록의 sp 칸에만 적습니다 (정규 칸은 그대로)
+    regWeek.sp = {periods: week.periods.map(p => ({...p})), days: week.days};
+    regWeek.label = week.label;
+    meta.spPeriods = week.periods.map(p => ({...p}));
+    await Store.set('att:w:' + week.key, JSON.stringify(regWeek));
+  } else {
   meta.periods = week.periods.map(p => ({...p}));
   await Store.set('att:w:' + week.key, JSON.stringify(week));
+  }
   await Store.set('att:meta', JSON.stringify(meta));
   dirty = false;
   const t = new Date();
@@ -1035,7 +1081,7 @@ function renderWeekList(){
 async function findPrevWeek(k){
   for (let i = 1; i <= 8; i++) {
     const prev = await loadWeek(key(addDays(parseKey(k), -7 * i)));
-    if (prev && prev.days && prev.days.length) return prev;
+    if (prev && prev.days && prev.days.length && !prev.auto) return prev;
   }
   return null;
 }
@@ -1043,6 +1089,8 @@ async function findPrevWeek(k){
 async function goWeek(k, opts = {}){
   if (dirty) await saveAll();
   let w = await loadWeek(k), fromPrev = false;
+  let keepSp = null;
+  if (w && w.auto && w.sp) { keepSp = w.sp; w = null; }   // 특강만 적힌 주 : 정규 쪽은 지난주에 맞춰 다시 만듭니다
 
   if (!w) {
     let src = opts.seed, periods = null;
@@ -1060,14 +1108,18 @@ async function goWeek(k, opts = {}){
     }
     if (src) applyCarry(w, src);
     w.auto = true;      // 아직 손대지 않은 자동 생성본
+    if (keepSp) w.sp = keepSp;
   } else {
     w.auto = false;
   }
 
   if (!w.periods || !w.periods.length) w.periods = meta.periods.map(p => ({...p}));
+  regWeek = w;
   week = w;
   if (meta.autoSort !== false) sortBlocks();
-  render(); renderWeekList();
+  if (spMode) { week = spWeekOf(w, true); if (meta.autoSort !== false) sortBlocks(); }
+  render(); renderWeekList(); paintSp();
+  if (spMode) { setStatus('열림 · ' + week.label + ' 특강 출석부' + (week.filled ? ' — 로드맵 계획안의 명단을 넣었습니다' : '')); if (week.filled) { delete week.filled; markDirty(); } return; }
   setStatus(week.auto
     ? week.label + ' — 지난주에 맞춰 자동으로 만든 주차입니다 (고치면 그때 저장됩니다)'
     : '열림 · ' + week.label);
@@ -1322,12 +1374,20 @@ document.getElementById('teacher').oninput = e => {
 };
 document.getElementById('delWeek').onclick = async () => {
   if (!confirm(`${week.label} 기록을 지웁니다. 계속할까요?`)) return;
+  const keptSp = (!spMode && week.sp) ? week.sp : null;
   await Store.del('att:w:' + week.key);
   meta.weeks = meta.weeks.filter(k => k !== week.key);
   await Store.set('att:meta', JSON.stringify(meta));
   const k = week.key;
   week = null; dirty = false;
   await goWeek(k);
+  if (keptSp) {                      // 특강 출석부는 지우지 않습니다
+    week.sp = keptSp;
+    if (!meta.weeks.includes(k)) { meta.weeks.push(k); meta.weeks.sort(); }
+    await Store.set('att:w:' + k, JSON.stringify(week));
+    await Store.set('att:meta', JSON.stringify(meta));
+    renderWeekList(); paintSp();
+  }
   setStatus('지웠습니다 — 지난주에 맞춰 다시 만들었습니다');
 };
 document.getElementById('copyPrev').onclick = async () => {
@@ -1354,10 +1414,22 @@ let printMode = 6;
 function buildPrint(mode){
   if (meta.autoSort !== false) sortBlocks();
   const area = document.getElementById('printArea');
+  if (mode === 'all') {              // 정규 한 장 + 특강 한 장
+    const cur = week, pages = [];
+    try {
+      week = regWeek || cur;
+      pages.push(`<div class="page p6">${buildTable([0,1,2,3,4,5], false, PRINT_SCALE[6])}</div>`);
+      const s = spMode ? cur : spWeekOf(regWeek || cur, false);
+      if (s && spCount(s)) { week = s; pages.push(`<div class="page p6 spg">${buildTable([0,1,2,3,4,5], false, PRINT_SCALE[6])}</div>`); }
+    } finally { week = cur; }
+    area.className = 'p6';
+    area.innerHTML = pages.join('');
+    return;
+  }
   const groups = mode === 3 ? [[0,1,2],[3,4,5]] : [[0,1,2,3,4,5]];
   const cls = mode === 3 ? 'p3' : 'p6';
   area.className = cls;
-  area.innerHTML = groups.map(g => `<div class="page ${cls}">${buildTable(g, false, PRINT_SCALE[mode])}</div>`).join('');
+  area.innerHTML = groups.map(g => `<div class="page ${cls}${spMode ? ' spg' : ''}">${buildTable(g, false, PRINT_SCALE[mode])}</div>`).join('');
 }
 /* 아티팩트는 샌드박스 iframe 안에서 돌아가서 window.print() 가 무시됩니다.
    그런 경우 인쇄용 문서를 새 창으로 띄우고, 그것도 막히면 파일로 내려받습니다. */
@@ -1419,7 +1491,7 @@ function printOut(mode){
   const blob = new Blob([html], {type:'text/html;charset=utf-8'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = '출석부_' + week.key + (mode === 3 ? '_두장' : '_한장') + '.html';
+  a.download = '출석부_' + week.key + (mode === 'all' ? '_정규특강' : mode === 3 ? '_두장' : '_한장') + '.html';
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 3000);
   setStatus('인쇄용 파일을 내려받았습니다 — 열어서 인쇄하세요');
@@ -1427,6 +1499,7 @@ function printOut(mode){
 
 document.getElementById('pm6').onclick = () => printOut(6);
 document.getElementById('pm3').onclick = () => printOut(3);
+document.getElementById('pmAll').onclick = () => printOut('all');
 window.addEventListener('beforeprint', () => buildPrint(printMode));
 
 /* ============================================================
@@ -1847,6 +1920,13 @@ function mobMenu(){
   });
   h += '</div>';
 
+  h += '<div class="m-field"><span class="m-label">정규 · 특강</span>'
+     + '<button class="m-item" data-m="mode" style="border:1px solid #E2E0DA;border-radius:13px">'
+     + icon('<path d="M4 7h13l-3-3M20 17H7l3 3"></path>', '#7A5C14')
+     + '<span>' + (spMode ? '정규 출석부 보기' : '특강 출석부 보기') + '<small>' + (spMode ? '1 · 2교시 출석부로 돌아갑니다' : '방학특강 1 · 2교시 출석부' + esc(spCountText())) + '</small></span></button>'
+     + (spMode && hosted() ? '<button class="m-item" data-m="spfill" style="border:1px solid #E2E0DA;border-radius:13px;margin-top:6px">' + icon('<path d="M12 5v14M5 12h14"></path>', '#7A5C14') + '<span>특강 명단 넣기<small>로드맵 계획안의 확정 학생을 넣습니다</small></span></button>' : '')
+     + '</div>';
+
   h += '<div class="m-field"><span class="m-label">보관</span><div class="m-card">'
      + '<button class="m-item" data-m="file">' + icon('<path d="M12 3v12M8 11l4 4 4-4M4 19h16"></path>', '#2F4E76')
      + '<span>파일에 저장<small>한 번 정해 두면 고칠 때마다 자동으로 기록됩니다</small></span></button>'
@@ -1952,7 +2032,8 @@ function renderMobile(){
   const mon = parseKey(week.key);
   const d = addDays(mon, di);
 
-  let h = '<div class="m-head"><div class="m-week">'
+  let h = (spMode ? '<div class="m-spstrip">특강 출석부<button data-m="mode">정규 출석부로</button></div>' : '')
+    + '<div class="m-head"><div class="m-week">'
     + '<button class="m-nav" data-m="prevw" aria-label="이전 주">◀</button>'
     + '<div class="mid"><div class="m-wk">' + esc(week.label) + '</div>'
     + '<div class="m-date">' + esc(fullDate(d)) + '</div></div>'
@@ -2059,6 +2140,8 @@ mobEl.addEventListener('click', async e => {
     markDirty(); renderMobile(); return;
   }
   if (act === 'dr')       { try { window.parent.postMessage({type:'dr-open'}, '*'); } catch(e){} return; }
+  if (act === 'mode')     { mob.sheet = null; mob.late = null; await setMode(!spMode); return; }
+  if (act === 'spfill')   { spFillClick(); return; }
   if (act === 'file')     { fileBtnClick(); return; }
   if (act === 'openfile') { fileOpenClick(); return; }
 });
@@ -2736,6 +2819,178 @@ window.addEventListener('scroll', () => { hideCtx(); hideTip(); }, true);
 /* ============================================================
    시작
    ============================================================ */
+/* ============================================================
+   특강 출석부
+   · [정규 | 특강] 버튼으로 바꿔 봅니다. 특강은 같은 주 기록의 sp 칸에 담깁니다.
+   · 명단은 로드맵 방학특강 계획안의 확정 학생 (데일리 리포트가 읽어 둔 것)에서 넣습니다.
+   ============================================================ */
+function spPeriodsNow(){ return ((meta && meta.spPeriods && meta.spPeriods.length) ? meta.spPeriods : SP_PERIODS).map(p => ({...p})); }
+function spNameKey(v){ return String(v || '').replace(/\s+/g, ''); }
+function spPlan(){
+  try { const p = JSON.parse(localStorage.getItem(SP_PLAN_KEY) || 'null'); return (p && Array.isArray(p.list)) ? p : null; } catch(e){ return null; }
+}
+function spCount(s){
+  let n = 0;
+  ((s && s.days) || []).forEach(d => (d.p || []).forEach(list => (list || []).forEach(c => { if (c && c.n) n++; })));
+  return n;
+}
+/** 주 기록(w)에서 특강 쪽 화면용 주를 만듭니다. fill : 아직 없으면 계획안으로 채웁니다 */
+function spWeekOf(w, fill){
+  const k = w.key;
+  let s;
+  if (w.sp && w.sp.days && w.sp.days.length) {
+    const periods = (w.sp.periods && w.sp.periods.length ? w.sp.periods : spPeriodsNow()).map(p => ({...p}));
+    s = {key:k, label:w.label, sp:true, periods, days:w.sp.days, auto:false};
+    while (s.days.length < 6) s.days.push(blankDay(periods.length, periods.map(p => p.rows)));
+    s.days.forEach(d => { d.p = d.p || []; d.cls = d.cls || []; d.clsSt = d.clsSt || []; while (d.p.length < periods.length) d.p.push([]); });
+  } else {
+    const periods = spPeriodsNow();
+    s = {key:k, label:w.label, sp:true, periods,
+         days:Array.from({length:6}, () => blankDay(periods.length, periods.map(p => p.rows))), auto:true};
+    if (fill && spApplyPlan(s) > 0) s.filled = true;
+  }
+  return s;
+}
+/** 계획안의 그 주 수업일 · 확정 학생을 빈 줄에 넣습니다 (이미 있는 이름과 적어 둔 칸은 그대로). 넣은 수를 돌려줍니다 */
+function spApplyPlan(s){
+  const plan = spPlan(); if (!plan) return 0;
+  const mon = parseKey(s.key); let added = 0;
+  for (let di = 0; di < 6; di++) {
+    const date = key(addDays(mon, di)), day = s.days[di];
+    plan.list.forEach(x => {
+      if (!(x.sessions || []).some(z => z.date === date)) return;
+      const pi = Math.min(s.periods.length - 1, Math.max(0, +x.slot || 0));
+      const rows = day.p[pi] = day.p[pi] || [];
+      (x.students || []).forEach(st => {
+        const nk = spNameKey(st.n); if (!nk) return;
+        if (rows.some(c => c && spNameKey(c.n) === nk)) return;
+        let cell = rows.find(c => c && !rowFilled(c));
+        if (!cell) { if (rows.length >= 30) return; cell = blankCell(); rows.push(cell); }
+        cell.n = st.n; cell.s = st.s || ''; cell.g = st.g || '';
+        added++;
+      });
+      const need = rows.filter(c => c && rowFilled(c)).length;
+      if ((s.periods[pi].rows || ROWS_DEFAULT) < need) s.periods[pi].rows = Math.min(30, need);
+      day.cls = day.cls || [];
+      const cur = String(day.cls[pi] || '');
+      if (x.title && cur.indexOf(x.title) < 0) day.cls[pi] = cur ? cur + ' / ' + x.title : x.title;
+    });
+  }
+  return added;
+}
+/** 보고 있는 주에 계획안상 특강이 몇 개 · 몇 명인지 */
+function spPlanWeek(k){
+  const plan = spPlan(); if (!plan || !k) return {n:0, st:0};
+  const mon = parseKey(k), dates = {}; for (let i = 0; i < 6; i++) dates[key(addDays(mon, i))] = 1;
+  let n = 0; const names = {};
+  plan.list.forEach(x => {
+    if (!(x.sessions || []).some(z => dates[z.date])) return;
+    n++; (x.students || []).forEach(st => { names[spNameKey(st.n)] = 1; });
+  });
+  return {n, st:Object.keys(names).length};
+}
+function spCountText(){
+  const k = (week && week.key) || ''; const c = spPlanWeek(k);
+  return c.n ? ' · 이번 주 ' + c.n + '개 · ' + c.st + '명' : '';
+}
+function paintSp(){
+  document.body.classList.toggle('sp-mode', spMode);
+  const r = document.getElementById('modeReg'), p = document.getElementById('modeSp');
+  if (r) r.classList.toggle('on', !spMode);
+  if (p) p.classList.toggle('on', spMode);
+  const c = spPlanWeek(week && week.key);
+  const cnt = document.getElementById('spCnt'); if (cnt) cnt.textContent = c.n ? c.n + '개 · ' + c.st + '명' : '';
+  const t = document.getElementById('spBanTxt');
+  if (t) {
+    const plan = spPlan();
+    if (!hosted()) t.textContent = '데일리 리포트 안에서 열면 로드맵 계획안의 명단을 넣을 수 있습니다. 여기서는 직접 적어 주세요.';
+    else if (!plan) t.textContent = '[특강 명단 넣기]를 누르면 로드맵에 연결해 내 방학특강의 확정 학생을 넣습니다.';
+    else {
+      const d = new Date(plan.at || 0);
+      t.textContent = (c.n ? '이번 주 특강 ' + c.n + '개 · 확정 ' + c.st + '명' : '이번 주에는 계획안에 잡힌 특강 수업이 없습니다')
+        + ' (로드맵 계획안 · ' + (d.getMonth()+1) + '/' + d.getDate() + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ' 읽음' + (plan.email ? ' · ' + plan.email : '') + ')';
+    }
+    const ab = document.getElementById('spAcct'); if (ab) ab.style.display = (hosted() && plan) ? '' : 'none';
+  }
+}
+async function setMode(sp){
+  sp = !!sp;
+  if (spMode === sp || !week) return;
+  if (dirty) await saveAll();
+  try { hidePad(); } catch(e){}
+  spMode = sp;
+  await goWeek(week.key);
+}
+/** 계획안을 지금 화면의 특강 주에 넣고 알려 줍니다 */
+function spFillNow(){
+  if (!spMode || !week) return;
+  const n = spApplyPlan(week);
+  if (meta.autoSort !== false) sortBlocks();
+  render(); paintSp();
+  if (n) { markDirty(); setStatus('특강 명단 ' + n + '칸을 넣었습니다'); }
+  else setStatus(spPlan() ? '넣을 학생이 없습니다 (이미 모두 들어 있거나, 이번 주 특강 수업이 없습니다)' : '로드맵 계획안을 아직 읽지 못했습니다');
+}
+function spFillClick(){
+  if (!hosted()) { setStatus('데일리 리포트 안에서 열어 주세요'); return; }
+  setStatus('로드맵 계획안을 읽는 중…');
+  try { window.parent.postMessage({type:'dr-sp-refresh', week: week.key}, '*'); } catch(e){ spFillNow(); }
+}
+/* 데일리 리포트가 계획안을 다 읽으면 부릅니다 */
+window.__spPlanUpdated = function(ok, msg){
+  paintSp();
+  if (!ok) { setStatus(msg || '로드맵 계획안을 읽지 못했습니다'); return; }
+  if (spMode) spFillNow(); else setStatus(msg || '로드맵 계획안을 읽었습니다');
+};
+/* 데일리 리포트가 다른 기기의 내용을 합친 뒤, 보던 화면 그대로 다시 그릴 때 부릅니다 */
+window.__attReload = function(){
+  try {
+    const m = localStorage.getItem('att:meta');
+    if (m) { const nm = JSON.parse(m); nm.weeks = nm.weeks || []; meta = nm; }
+    if (week && week.key) {
+      const raw = localStorage.getItem('att:w:' + week.key);
+      if (raw) {
+        const w = JSON.parse(raw);
+        if (w.auto && w.sp && regWeek) { regWeek.sp = w.sp; }      // 정규는 자동본 : 특강 칸만 바꿉니다
+        else regWeek = w;
+        week = spMode ? spWeekOf(regWeek, false) : regWeek;
+      }
+    }
+    renderWeekList(); render(); paintSp();
+    return true;
+  } catch(e){ console.warn(e); return false; }
+};
+document.getElementById('modeReg').onclick = () => setMode(false);
+document.getElementById('modeSp').onclick = () => setMode(true);
+document.getElementById('spFill').onclick = spFillClick;
+document.getElementById('spAcct').onclick = () => { try { window.parent.postMessage({type:'dr-sp-login'}, '*'); } catch(e){} };
+document.getElementById('spCopyPrev').onclick = async () => {
+  if (!spMode) return;
+  let prev = null;
+  for (let i = 1; i <= 4 && !prev; i++) { const w = await loadWeek(key(addDays(parseKey(week.key), -7 * i))); if (w && w.sp && spCount(w.sp)) prev = w.sp; }
+  if (!prev) { setStatus('지난주 특강 기록이 없습니다'); return; }
+  let n = 0;
+  prev.days.forEach((sd, di) => {
+    const td = week.days[di]; if (!td) return;
+    (sd.p || []).forEach((list, pi) => {
+      if (pi >= week.periods.length) return;
+      const rows = td.p[pi] = td.p[pi] || [];
+      (list || []).forEach(c => {
+        if (!c || !c.n || rows.some(x => x && spNameKey(x.n) === spNameKey(c.n))) return;
+        let cell = rows.find(x => x && !rowFilled(x));
+        if (!cell) { if (rows.length >= 30) return; cell = blankCell(); rows.push(cell); }
+        cell.n = c.n; cell.s = c.s; cell.g = c.g; n++;
+      });
+      const need = rows.filter(x => x && rowFilled(x)).length;
+      if ((week.periods[pi].rows || ROWS_DEFAULT) < need) week.periods[pi].rows = Math.min(30, need);
+      if (!td.cls[pi] && (sd.cls || [])[pi]) td.cls[pi] = sd.cls[pi];
+    });
+  });
+  if (meta.autoSort !== false) sortBlocks();
+  render();
+  if (n) { markDirty(); setStatus('지난주 특강 명단 ' + n + '칸을 가져왔습니다'); } else setStatus('가져올 학생이 없습니다');
+};
+window.addEventListener('storage', e => { if (e.key === SP_PLAN_KEY) paintSp(); });
+
 (async function init(){
   await loadMeta();
   const seeded = await Store.get('att:seeded');
