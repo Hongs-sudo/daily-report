@@ -7656,7 +7656,7 @@ function spInfo(x){
 /* =========================================================
    앱 버전 · 새 버전 자동 적용
    ========================================================= */
-var APP_VERSION="v46";
+var APP_VERSION="v47";
 var swReg=null, swReloading=false;
 var hadController=!!(navigator.serviceWorker && navigator.serviceWorker.controller);
 function checkUpdate(){ try{ if(swReg) swReg.update(); }catch(e){} }
@@ -9724,10 +9724,28 @@ function liveRows(date){
   });
   return out;
 }
+/* 오늘 특강 출석부 → 상담실용 요약 (정규와 따로 담아 보냅니다. p : 0 = 특강 1교시, 1 = 특강 2교시, c : 반 이름 칸의 특강 이름) */
+function liveSpRows(date){
+  var out=[], dt=parseISO(date), d=(dt.getDay()+6)%7; if(d>5) return out;
+  var W=DB.att && DB.att.weeks && DB.att.weeks[attWeekKey(date)];
+  var day=W && W.w && W.w.sp && W.w.sp.days && W.w.sp.days[d]; if(!day) return out;
+  (day.p||[]).forEach(function(rows, p){
+    if(p>1) return;
+    var title=String((day.cls||[])[p]||"").slice(0,40);
+    (rows||[]).forEach(function(c){
+      if(!c || !String(c.n||"").trim()) return;
+      var ci=cellInfo(c.a, c.h), cv=valsFromCell(ci, d, p+10);
+      out.push({ n:String(c.n).trim(), p:p, c:title,
+                 att: cv.attendance===null? "" : (cv.attendance||"기타"),
+                 t: cv.arriveAt||"", m: String(ci.text.join(" ")).slice(0,60) });
+    });
+  });
+  return out;
+}
 function livePush(force){
   var em=liveEmail(); if(!em || !fbDB) return Promise.resolve(false);
   var date=todayISO(), rows=liveRows(date), conf=liveConf(date);
-  var body={ name:(DB.meta && DB.meta.teacher)||"", rows:rows, conf:conf };
+  var body={ name:(DB.meta && DB.meta.teacher)||"", rows:rows, conf:conf, spRows:liveSpRows(date) };
   var sig=date+JSON.stringify(body);
   if(!force && sig===liveLast) return Promise.resolve(false);
   body.updatedAt=new Date().toISOString(); body.by=em;
@@ -9750,11 +9768,21 @@ function renderLiveBar(){
   var date=todayISO(), conf=liveConf(date), rows=liveRows(date), ps={};
   rows.forEach(function(r){ ps[r.p]=true; });
   var keys=Object.keys(ps).sort();
-  if(!keys.length){ bar.style.display="none"; return; }
+  var spRows=liveSpRows(date), sps={};
+  spRows.forEach(function(r){ sps[r.p]=true; });
+  var skeys=Object.keys(sps).sort();
+  if(!keys.length && !skeys.length){ bar.style.display="none"; return; }
   var h='<div style="font-weight:700;color:#0A4844;margin-bottom:5px">오늘 출결 → 상담실 화면</div>';
+  skeys.forEach(function(p){                              /* 특강 1 · 2교시 (시간이 빠른 것부터) */
+    var k="s"+p, done=conf[k], left=spRows.filter(function(r){ return String(r.p)===p && !r.att; }).length;
+    h+='<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span style="min-width:72px;color:#7A5C14;font-weight:700">특강 '+(+p+1)+'교시</span>'
+      +(done? '<button class="btn sm" data-live="'+k+'" data-on="0" style="background:#7A5C14;color:#fff;border-color:#7A5C14">✓ 확인 완료 '+new Date(done).toTimeString().slice(0,5)+'</button>'
+            : '<button class="btn sm primary" data-live="'+k+'" data-on="1">출결 확인 완료</button>'+(left? '<span style="font-size:11px;color:#B4431A">빈칸 '+left+'명</span>':''))
+      +'</div>';
+  });
   keys.forEach(function(p){
     var done=conf[p], left=rows.filter(function(r){ return String(r.p)===p && !r.att; }).length;
-    h+='<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span style="min-width:44px">'+(+p+1)+'교시</span>'
+    h+='<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span style="min-width:'+(skeys.length? 72 : 44)+'px">'+(+p+1)+'교시</span>'
       +(done? '<button class="btn sm" data-live="'+p+'" data-on="0" style="background:#0A4844;color:#fff;border-color:#0A4844">✓ 확인 완료 '+new Date(done).toTimeString().slice(0,5)+'</button>'
             : '<button class="btn sm primary" data-live="'+p+'" data-on="1">출결 확인 완료</button>'+(left? '<span style="font-size:11px;color:#B4431A">빈칸 '+left+'명</span>':''))
       +'</div>';
