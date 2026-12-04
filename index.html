@@ -1159,7 +1159,8 @@ table.ast tr.det td{background:var(--wash);padding:10px 12px}
           <button type="button" data-q="prev">지난달</button><button type="button" data-q="3m">3개월</button>
         </div>
         <select id="asStu" aria-label="학생"></select>
-        <select id="asPer" aria-label="교시"><option value="">전체 교시</option><option>1교시</option><option>2교시</option></select>
+        <select id="asKind" aria-label="수업 구분"><option value="">정규 + 특강</option><option value="reg">정규만</option><option value="sp">특강만</option></select>
+        <select id="asPer" aria-label="교시"><option value="">전체 교시</option><option>1교시</option><option>2교시</option><option>특강 1교시</option><option>특강 2교시</option></select>
         <span style="flex:1"></span>
         <button class="btn ghost" id="asCsv">CSV 내보내기</button>
       </div>
@@ -7656,7 +7657,7 @@ function spInfo(x){
 /* =========================================================
    앱 버전 · 새 버전 자동 적용
    ========================================================= */
-var APP_VERSION="v47";
+var APP_VERSION="v48";
 var swReg=null, swReloading=false;
 var hadController=!!(navigator.serviceWorker && navigator.serviceWorker.controller);
 function checkUpdate(){ try{ if(swReg) swReg.update(); }catch(e){} }
@@ -7716,8 +7717,9 @@ function periodStart(W,d,p){
 function attEvents(from, to){
   var out=[], seen={}, today=todayYmd();
   if(!to || to>today) to=today;
-  var ridx={};
-  DB.records.forEach(function(r){ var k=r.date+"|"+nameKey(r.studentName); if(!ridx[k] || (ridx[k].type!=="정규" && r.type==="정규")) ridx[k]=r; });
+  var ridx={}, spHas=attSpHas();
+  DB.records.forEach(function(r){ var k=r.date+"|"+nameKey(r.studentName); if(r.type==="특강" && spHas[k]) return;   /* 특강 출석부에 적힌 특강은 attSpEvents 가 셉니다 */
+    if(!ridx[k] || (ridx[k].type!=="정규" && r.type==="정규")) ridx[k]=r; });
   if(DB.att && DB.att.weeks){
     Object.keys(DB.att.weeks).forEach(function(wk){
       var W=DB.att.weeks[wk], w=W && W.w; if(!w || !w.days) return;
@@ -7769,7 +7771,9 @@ function attEvents(from, to){
   }
   DB.records.forEach(function(r){
     if(r.date<from || r.date>to) return;
-    var key=r.date+"|"+nameKey(r.studentName); if(seen[key]) return; seen[key]=1;
+    var key=r.date+"|"+nameKey(r.studentName); if(seen[key]) return;
+    if(r.type==="특강" && spHas[key]) return;
+    seen[key]=1;
     var dt=parseISO(r.date), d=(dt.getDay()+6)%7, p=(r.period==="2교시")? 1 : 0;
     var st=(r.attendance==null? "출석" : r.attendance), arrive= st==="지각"? (r.arriveAt||"") : "";
     var late=(arrive && minsOf(arrive)!=null)? Math.max(0, minsOf(arrive)-minsOf(defStart(d,p))) : null;
@@ -7777,6 +7781,61 @@ function attEvents(from, to){
               rate:r.prevRate==null? null : r.prevRate, rec:r});
   });
   out.sort(function(a,b){ return a.date<b.date? -1 : a.date>b.date? 1 : 0; });
+  return out;
+}
+/* 특강 출석부에 이름이 적힌 날 (날짜|이름) */
+function attSpHas(){
+  var has={};
+  if(!DB.att || !DB.att.weeks) return has;
+  Object.keys(DB.att.weeks).forEach(function(wk){
+    var w=DB.att.weeks[wk] && DB.att.weeks[wk].w; if(!w || !w.sp || !w.sp.days) return;
+    var mon=parseISO(wk);
+    w.sp.days.forEach(function(day, d){
+      var dt=new Date(mon); dt.setDate(dt.getDate()+d); var date=ymdOf(dt);
+      ((day && day.p)||[]).forEach(function(rows){ (rows||[]).forEach(function(c){ if(c && c.n) has[date+"|"+nameKey(c.n)]=1; }); });
+    });
+  });
+  return has;
+}
+/* 특강 출석부의 출결 (v48) — 출결 누적 탭에서만 정규와 함께 보여 줍니다. 체크 안 된 칸은 뺍니다 */
+function attSpEvents(from, to){
+  var out=[], today=todayYmd();
+  if(!to || to>today) to=today;
+  if(!DB.att || !DB.att.weeks) return out;
+  var ridx={};
+  DB.records.forEach(function(r){ if(r.type==="특강") ridx[r.date+"|"+nameKey(r.studentName)+"|"+(r.period||"")]=r; });
+  Object.keys(DB.att.weeks).forEach(function(wk){
+    var w=DB.att.weeks[wk] && DB.att.weeks[wk].w; if(!w || !w.sp || !w.sp.days) return;
+    var mon=parseISO(wk);
+    w.sp.days.forEach(function(day, d){
+      if(!day || !day.p) return;
+      var dt=new Date(mon); dt.setDate(dt.getDate()+d); var date=ymdOf(dt);
+      if(date<from || date>to) return;
+      day.p.forEach(function(rows, p){
+        if(p>1) return;
+        var pname=p===0? "1교시" : "2교시", title=String((day.cls||[])[p]||"");
+        (rows||[]).forEach(function(c){
+          if(!c || !String(c.n||"").trim()) return;
+          var rec=ridx[date+"|"+nameKey(c.n)+"|"+pname]||null;
+          var ci=cellInfo(c.a, c.h);
+          var st= ci.mark? MARK2ATT[ci.mark] : (ci.text.length? "" : null);
+          if(st===null){ if(rec) st=(rec.attendance==null? "출석" : rec.attendance); else return; }
+          var arrive= st==="지각"? (ci.time? to24(ci.time,d,p+10) : ((rec && rec.arriveAt)||"")) : "";
+          var t0=slotTimes("특강", pname, date);
+          var late=(arrive && minsOf(arrive)!=null && t0)? Math.max(0, minsOf(arrive)-t0[0]) : null;
+          out.push({date:date, name:String(c.n).trim(), period:"특강 "+pname, st:st, arrive:arrive, late:late, sp:true, title:title,
+                    rate: ci.rate!=null? ci.rate : (rec && rec.prevRate!=null? rec.prevRate : null), rec:rec});
+        });
+      });
+    });
+  });
+  return out;
+}
+/* 출결 누적 탭 : 정규 + 특강 (kind : "" 모두 · "reg" 정규만 · "sp" 특강만) */
+function attEventsAll(from, to, kind){
+  var a= kind==="sp"? [] : attEvents(from, to), b= kind==="reg"? [] : attSpEvents(from, to);
+  var out=a.concat(b);
+  out.sort(function(x,y){ return x.date<y.date? -1 : x.date>y.date? 1 : ((x.sp?0:1)-(y.sp?0:1)) || (x.period<y.period? -1 : 1); });
   return out;
 }
 function attSum(evs){
@@ -7817,7 +7876,9 @@ function renderAttStat(){
   var studs=DB.students.slice().sort(cmpStudent);
   sel.innerHTML='<option value="">전체 학생</option>'+studs.map(function(x){ return '<option value="'+esc(x.name)+'">'+esc(x.name)+'</option>'; }).join("");
   sel.value=keep;
-  var evs=attEvents(f.value, t.value);
+  var kind=($("#asKind")||{}).value||"";
+  var evs=attEventsAll(f.value, t.value, kind);
+  var anySp=evs.some(function(e){ return e.sp; });
   var per=$("#asPer").value, who=sel.value;
   if(per) evs=evs.filter(function(e){ return e.period===per; });
   if(who) evs=evs.filter(function(e){ return nameKey(e.name)===nameKey(who); });
@@ -7837,7 +7898,7 @@ function renderAttStat(){
   evs.forEach(function(e){ var k=nameKey(e.name); if(!by[k]){ by[k]={name:e.name, evs:[]}; order.push(k); } by[k].evs.push(e); });
   var rank={}; studs.forEach(function(x,i){ rank[nameKey(x.name)]=i; });
   order.sort(function(a,b){ var ra=(a in rank)? rank[a] : 9999, rb=(b in rank)? rank[b] : 9999; return ra-rb || (a<b?-1:1); });
-  h+='<div class="card pad"><div class="astw"><table class="ast"><thead><tr><th>학생</th><th>수업</th><th>출석률</th><th>지각</th><th>결석</th><th>보강</th><th>휴회</th><th>과제 평균</th><th>날짜별 흐름</th></tr></thead><tbody>';
+  h+='<div class="card pad"><div class="astw"><table class="ast"><thead><tr><th>학생</th><th>수업</th><th>출석률</th><th>지각</th><th>결석</th><th>보강</th><th>휴회</th><th>과제 평균</th>'+(anySp? '<th style="color:#7A5C14">그중 특강</th>' : '')+'<th>날짜별 흐름</th></tr></thead><tbody>';
   order.forEach(function(k){
     var g=by[k], s=attSum(g.evs), stu=studentByName(g.name)||{};
     h+='<tr class="srow" data-as="'+esc(k)+'"><td class="nm">'+esc(g.name)+(stu.grade? '<small>'+esc(stu.grade)+'</small>' : '')+'</td>'
@@ -7846,11 +7907,13 @@ function renderAttStat(){
       +'<td style="color:#a8670b">'+(s.late? s.late+(s.lateAvg!=null? ' · '+s.lateAvg+'분' : '') : '0')+'</td>'
       +'<td style="color:'+(s.abs? 'var(--low)' : 'inherit')+'">'+s.abs+'</td><td>'+s.mk+'</td><td>'+s.off+'</td>'
       +'<td>'+(s.rateAvg==null? '—' : s.rateAvg+'%')+'</td>'
-      +'<td><div class="dots">'+g.evs.map(function(e){ return '<i class="'+dotCls(e.st)+'" title="'+esc(mdLabel(e.date)+' '+(e.st||'기타')+(e.arrive? ' '+e.arrive : ''))+'"></i>'; }).join('')+'</div></td></tr>';
+      +(anySp? (function(){ var sp=g.evs.filter(function(e){ return e.sp; }); if(!sp.length) return '<td>—</td>'; var z=attSum(sp);
+          return '<td><span class="chip spc">특강</span> '+z.n+'회'+(z.late? ' · 지각 '+z.late : '')+(z.abs? ' · 결석 '+z.abs : '')+'</td>'; })() : '')
+      +'<td><div class="dots">'+g.evs.map(function(e){ return '<i class="'+dotCls(e.st)+'"'+(e.sp? ' style="outline:2px solid #7A5C14;outline-offset:1px"' : '')+' title="'+esc(mdLabel(e.date)+' '+(e.sp? e.period+' ' : '')+(e.st||'기타')+(e.arrive? ' '+e.arrive : ''))+'"></i>'; }).join('')+'</div></td></tr>';
     if(asState.open[k]){
-      h+='<tr class="det"><td colspan="9"><div class="evl">'+g.evs.map(function(e){
+      h+='<tr class="det"><td colspan="'+(anySp? 10 : 9)+'"><div class="evl">'+g.evs.map(function(e){
         var dd=parseISO(e.date), wd="일월화수목금토"[dd.getDay()];
-        return '<span class="ev"><b>'+mdLabel(e.date)+'('+wd+')</b>'+esc(e.period||'')
+        return '<span class="ev"'+(e.sp? ' style="border-color:#E3D09A;background:#FFFCF3"' : '')+'><b>'+mdLabel(e.date)+'('+wd+')</b>'+(e.sp? '<span class="chip spc" title="'+esc(e.title||"")+'">'+esc(e.period)+'</span>' : esc(e.period||''))
           +' <span class="st-'+esc(e.st||'기타')+'">'+esc(e.st||'기타')+(e.arrive? ' '+esc(e.arrive) : '')+(e.late? ' ('+e.late+'분)' : '')+'</span>'
           +(e.rate!=null? ' · 과제 '+e.rate+'%' : '')
           +(e.rec? ' <button type="button" data-asrep="'+esc(e.rec.id)+'">리포트</button>' : '')+'</span>';
@@ -7860,6 +7923,7 @@ function renderAttStat(){
   h+='</tbody></table></div>'
     +'<div class="aslegend"><span><i></i>출석</span><span><i style="background:#ffd98a"></i>지각</span><span><i style="background:#f2a39a"></i>결석</span>'
     +'<span><i style="background:#a9c8ef"></i>보강</span><span><i style="background:#e3e6ea"></i>휴회</span>'
+    +(anySp? '<span><i style="background:#fff;outline:2px solid #7A5C14;outline-offset:1px"></i>금색 테두리 = 특강</span>' : '')
     +'<span>· 학생 줄을 누르면 날짜별 기록과 리포트가 펼쳐집니다 · 출석률 = (출석+지각+보강) ÷ (휴회를 뺀 수업)</span></div></div>';
   host.innerHTML=h;
 }
@@ -7875,7 +7939,7 @@ document.addEventListener("click", function(e){
 document.addEventListener("change", function(e){
   if(!e.target) return;
   if(e.target.id==="asFrom" || e.target.id==="asTo"){ asState.q=""; renderAttStat(); }
-  if(e.target.id==="asStu" || e.target.id==="asPer") renderAttStat();
+  if(e.target.id==="asStu" || e.target.id==="asPer" || e.target.id==="asKind") renderAttStat();
   if(e.target.id==="rmAttM"){
     var v=+e.target.value;
     DB.meta.attBlock={on:v>0, months:v||1};
@@ -7883,7 +7947,7 @@ document.addEventListener("change", function(e){
   }
 });
 function asCsv(){
-  var f=$("#asFrom").value, t=$("#asTo").value, evs=attEvents(f,t);
+  var f=$("#asFrom").value, t=$("#asTo").value, evs=attEventsAll(f,t,($("#asKind")||{}).value||"");
   var per=$("#asPer").value, who=$("#asStu").value;
   if(per) evs=evs.filter(function(e){ return e.period===per; });
   if(who) evs=evs.filter(function(e){ return nameKey(e.name)===nameKey(who); });
