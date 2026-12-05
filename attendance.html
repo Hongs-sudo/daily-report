@@ -2848,6 +2848,7 @@ function spWeekOf(w, fill){
     s = {key:k, label:w.label, sp:true, periods,
          days:Array.from({length:6}, () => blankDay(periods.length, periods.map(p => p.rows))), auto:true};
     if (fill && spApplyPlan(s) > 0) s.filled = true;
+    delete s.touched;
   }
   return s;
 }
@@ -2873,9 +2874,11 @@ function spApplyPlan(s){
       if ((s.periods[pi].rows || ROWS_DEFAULT) < need) s.periods[pi].rows = Math.min(30, need);
       day.cls = day.cls || [];
       const cur = String(day.cls[pi] || '');
-      const tt = x.title + (x.span ? ' (' + x.span + ')' : '');            // 1 · 2교시를 이어서 하는 특강은 전체 시간을 붙입니다
+      const tt = x.title + (x.span ? '\n(' + x.span + ')' : '');          // 1 · 2교시를 이어서 하는 특강은 전체 시간을 아랫줄에 붙입니다
+      const was = day.cls[pi];
       if (x.title && cur.indexOf(x.title) < 0) day.cls[pi] = cur ? cur + ' / ' + tt : tt;
-      else if (x.span && cur.indexOf(x.span) < 0 && cur === x.title) day.cls[pi] = tt;
+      else if (x.span && (cur === x.title || cur === x.title + ' (' + x.span + ')')) day.cls[pi] = tt;   // 예전 한 줄 표기 → 두 줄로
+      if (day.cls[pi] !== was) s.touched = true;
     });
   }
   return added;
@@ -2927,9 +2930,11 @@ async function setMode(sp){
 function spFillNow(){
   if (!spMode || !week) return;
   const n = spApplyPlan(week);
+  const t = !!week.touched; delete week.touched;
   if (meta.autoSort !== false) sortBlocks();
   render(); paintSp();
   if (n) { markDirty(); setStatus('특강 명단 ' + n + '칸을 넣었습니다'); }
+  else if (t) { markDirty(); setStatus('특강 이름 표시를 새로 맞췄습니다 (넣을 학생은 없습니다)'); }
   else setStatus(spPlan() ? '넣을 학생이 없습니다 (이미 모두 들어 있거나, 이번 주 특강 수업이 없습니다)' : '로드맵 계획안을 아직 읽지 못했습니다');
 }
 function spFillClick(){
