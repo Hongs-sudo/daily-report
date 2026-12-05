@@ -2873,7 +2873,9 @@ function spApplyPlan(s){
       if ((s.periods[pi].rows || ROWS_DEFAULT) < need) s.periods[pi].rows = Math.min(30, need);
       day.cls = day.cls || [];
       const cur = String(day.cls[pi] || '');
-      if (x.title && cur.indexOf(x.title) < 0) day.cls[pi] = cur ? cur + ' / ' + x.title : x.title;
+      const tt = x.title + (x.span ? ' (' + x.span + ')' : '');            // 1 · 2교시를 이어서 하는 특강은 전체 시간을 붙입니다
+      if (x.title && cur.indexOf(x.title) < 0) day.cls[pi] = cur ? cur + ' / ' + tt : tt;
+      else if (x.span && cur.indexOf(x.span) < 0 && cur === x.title) day.cls[pi] = tt;
     });
   }
   return added;

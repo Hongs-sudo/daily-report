@@ -1943,7 +1943,7 @@ function splitRange(s){
 function draftFromRecord(r){
   return {
     key:uid(), id:r.id, studentId:r.studentId, studentName:r.studentName,
-    type:(r.type==="특강"? "특강":"정규"), sp:(r.sp? {id:r.sp.id||"", title:r.sp.title||"", no:r.sp.no||0} : null),
+    type:(r.type==="특강"? "특강":"정규"), sp:(r.sp? {id:r.sp.id||"", title:r.sp.title||"", no:r.sp.no||0, span:r.sp.span||""} : null),
     period:r.period||"미지정",
     prevFrom:r.prevFrom||"", prevDate:r.prevDate||"",
     attendance:(r.attendance==null? "출석" : r.attendance), arriveAt:r.arriveAt||"",
@@ -2108,8 +2108,10 @@ function renderEntries(){
   drafts.forEach(function(d){
     if(slotKey(d)!==last){
       var st=slotTimes(dTypeOf(d), d.period, curDate), isSp=dTypeOf(d)==="특강";
-      out+='<div class="periodhead'+(isSp?" sp":"")+'">'+(st? '<span class="ptime">'+hmText(st[0])+' ~ '+hmText(st[1])+'</span>' : '')
-        +'<b>'+esc(slotName(d))+'</b><span class="chip gray">'+(isSp? "" : "정규 · ")+cnt[slotKey(d)]+'명</span><span class="ln"></span></div>';
+      var gsp=isSp? drafts.filter(function(x){ return slotKey(x)===slotKey(d); }).map(function(x){ return (x.sp && x.sp.span)||""; }) : [];
+      var allSpan=(gsp.length && gsp[0] && gsp.every(function(v){ return v===gsp[0]; }))? gsp[0] : "";      /* 모두 1·2교시를 이어서 하는 특강 */
+      out+='<div class="periodhead'+(isSp?" sp":"")+'">'+(allSpan? '<span class="ptime">'+esc(allSpan.replace("~"," ~ "))+'</span>' : st? '<span class="ptime">'+hmText(st[0])+' ~ '+hmText(st[1])+'</span>' : '')
+        +'<b>'+esc(allSpan? "특강 1 · 2교시" : slotName(d))+'</b><span class="chip gray">'+(isSp? "" : "정규 · ")+cnt[slotKey(d)]+'명</span><span class="ln"></span></div>';
       last=slotKey(d);
     }
     out+=entryHTML(d);
@@ -2385,6 +2387,7 @@ function entryHTML(d){
   if(dTypeOf(d)==="특강"){
     h+='<span class="chip spc">특강</span>';
     if(d.sp && d.sp.title) h+='<span class="chip spt" title="'+esc(d.sp.title)+(d.sp.no? " · "+d.sp.no+"회차" : "")+' (로드맵 방학특강 계획안)">'+esc(d.sp.title)+'</span>';
+    if(d.sp && d.sp.span) h+='<span class="chip spt" title="특강 1 · 2교시를 이어서 하는 수업입니다. 출결과 기록은 한 번만 적습니다.">'+esc(d.sp.span)+'</span>';
   }
   h+='<select data-field="period" title="교시" class="mini" style="width:auto">'+periodOptions(d.period)+'</select>';
   h+='<div class="seg mini" data-field="attendance">';
@@ -2862,7 +2865,7 @@ function draftToRecord(d){
   return {
     id: d.id || uid(),
     date: curDate, type: d.type||curType, period: d.period||"미지정",
-    sp: (d.sp && d.sp.title)? {id:d.sp.id||"", title:d.sp.title, no:d.sp.no||0} : undefined,
+    sp: (d.sp && d.sp.title)? {id:d.sp.id||"", title:d.sp.title, no:d.sp.no||0, span:d.sp.span||""} : undefined,
     studentId: d.studentId, studentName: d.studentName,
     attendance: d.attendance,
     arriveAt: hasArr(d.attendance)? (d.arriveAt||"") : "",
@@ -7494,6 +7497,17 @@ function spSlotOf(time){
   var h=+m[1]; if(h<9) h+=12;
   return (h*60+(+m[2]) < 13*60+30)? 0 : 1;            /* 13:30 전에 시작하면 특강 1교시, 그 뒤면 2교시 */
 }
+/* 수업 시간이 "11:00~13:00, 14:00~16:00" 처럼 특강 1 · 2교시에 걸치면 전체 구간("11:00~16:00")을 돌려줍니다. 한 교시짜리면 "" */
+function spSpanOf(time){
+  var re=/(\d{1,2})[:.](\d{2})\s*[~\-]\s*(\d{1,2})[:.](\d{2})/g, m, a=null, b=null;
+  while((m=re.exec(String(time||"")))){
+    var s=+m[1]; if(s<9) s+=12; var e=+m[3]; if(e<9 || e<s) e+=12;
+    s=s*60+(+m[2]); e=e*60+(+m[4]);
+    if(a==null || s<a) a=s; if(b==null || e>b) b=e;
+  }
+  if(a==null) return "";
+  return (a<13*60+30 && b>14*60)? hmText(a)+"~"+hmText(b) : "";
+}
 function rmFetchPlan(){
   return rmReady().then(function(app){
     return rmUser(app).then(function(u){
@@ -7506,7 +7520,7 @@ function rmFetchPlan(){
           if(!(x.teacherId===u.uid || String(x.teacherEmail||"").toLowerCase()===me)) return;
           var ses=(x.sessions||[]).filter(function(z){ return z && z.date; }).map(function(z,i){ return {date:z.date, text:String(z.text||""), no:i+1}; });
           if(!ses.some(function(z){ return z.date>=cut; })) return;                 /* 끝난 지 오래된 특강은 뺍니다 */
-          list.push({ id:doc.id, title:String(x.title||"방학특강"), time:String(x.time||""), slot:spSlotOf(x.time), book:String(x.book||""),
+          list.push({ id:doc.id, title:String(x.title||"방학특강"), time:String(x.time||""), slot:spSlotOf(x.time), span:spSpanOf(x.time), book:String(x.book||""),
             sessions:ses,
             students:(x.students||[]).filter(function(st){ return st && st.name && st.status==="확정"; }).map(function(st){
               var gl=String(st.grade||""), gm=gl.match(/\d+/);
@@ -7620,7 +7634,7 @@ function spSync(manual){
   ros.forEach(function(r){
     var k=nameKey(r.n); if(!k) return;
     var pname=r.slot===0? "1교시" : "2교시";
-    if(have[k+"|"+pname]) { var ex=have[k+"|"+pname]; if(!ex.sp && r.x){ ex.sp=spInfo(r.x); } return; }
+    if(have[k+"|"+pname]) { var ex=have[k+"|"+pname]; if(r.x && (!ex.sp || (r.x.span && !ex.sp.span))){ ex.sp=spInfo(r.x); } return; }
     var stu=DB.students.filter(function(z){ return nameKey(z.name)===k; })[0];
     if(!stu){
       stu={id:uid(), name:r.n, grade:spGradeLabel(r), school:r.s||"", parent:"", phone:"", memo:"방학특강", active:true, sp:true};
@@ -7651,13 +7665,13 @@ function spSync(manual){
 }
 function spInfo(x){
   var ses=(x.sessions||[]).filter(function(z){ return z.date===curDate; })[0];
-  return {id:x.id, title:x.title, no:ses? ses.no : 0};
+  return {id:x.id, title:x.title, no:ses? ses.no : 0, span:x.span||""};
 }
 
 /* =========================================================
    앱 버전 · 새 버전 자동 적용
    ========================================================= */
-var APP_VERSION="v48";
+var APP_VERSION="v49";
 var swReg=null, swReloading=false;
 var hadController=!!(navigator.serviceWorker && navigator.serviceWorker.controller);
 function checkUpdate(){ try{ if(swReg) swReg.update(); }catch(e){} }
